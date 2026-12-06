@@ -19,7 +19,7 @@ if (Test-Path -LiteralPath $package) { throw 'Package directory already exists. 
 $stage = "$package/SecondScreenPrototype"
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Copy-Item "$root/artifacts/build/SecondScreen.dll", "$root/manifest.xml", "$root/README.md", "$root/LICENSE" $stage
-Copy-Item "$root/releases/Description.zh-CN.bbcode", "$root/workshop.json" $package
+Copy-Item "$root/releases/Description.*.bbcode", "$root/workshop.json" $package
 Copy-Item "$root/artwork/preview.png" $package
 Copy-Item "$root/releases/$version.md" "$package/release-notes.md"
 $archive = "SecondScreenPanels-$version.zip"
