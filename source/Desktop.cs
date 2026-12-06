@@ -1,0 +1,412 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace SecondScreen
+{
+    public sealed class Mod : IMod
+    {
+        private Desktop desktop;
+        public void Init(ModManifest manifest) { }
+        public void OnEnable()
+        {
+            ModHook.OnGameLoadedLate += ShopLayout.Loaded;
+            desktop = new GameObject("Second Screen Prototype").AddComponent<Desktop>();
+            Object.DontDestroyOnLoad(desktop.gameObject);
+        }
+        public void OnDisable()
+        {
+            ModHook.OnGameLoadedLate -= ShopLayout.Loaded;
+            if (desktop != null) { Desktop.Close(); Object.Destroy(desktop.gameObject); }
+            ShopLayout.Reset();
+            AppraisalDisplay.Disable();
+            SecondScreenApi.Disable();
+        }
+    }
+
+    public sealed class Desktop : MonoBehaviour
+    {
+        private sealed class Home
+        {
+            public Transform Parent;
+            public Vector2 Position;
+        }
+
+        private static readonly Dictionary<PixelWindow, Home> windows = new Dictionary<PixelWindow, Home>();
+        private static readonly List<RaycastResult> hits = new List<RaycastResult>();
+        private static readonly Dictionary<PixelWindow, Vector2> parked = new Dictionary<PixelWindow, Vector2>();
+        private static GameObject surface;
+        private static Camera clearCamera;
+        private static int? surfaceScene;
+        private static Canvas canvas;
+        private static Sprite shutterTile;
+        internal static TreeNodeRender WindowRoot, OverlayRoot;
+        internal static bool Active => surface != null && surface.activeSelf && RenderHandler.current != null;
+        private static int pointerFrame = -1;
+        private static RectInt? secondaryBounds;
+        private bool wanted = true;
+        private float nextOpenAttempt;
+        internal static Vector3 RawPointer, Pointer;
+        internal static int PointerDisplay;
+
+        internal static void SamplePointer()
+        {
+            if (pointerFrame == Time.frameCount) return;
+            pointerFrame = Time.frameCount;
+            RawPointer = Input.mousePosition;
+            var relative = Active ? Display.RelativeMouseAt(RawPointer) : Vector3.zero;
+            PointerDisplay = (int)relative.z;
+            Pointer = PointerDisplay == 0 ? RawPointer : new Vector3(relative.x, relative.y, 0);
+            if (PointerDisplay == 1)
+            {
+                // Raw and local coordinates refer to the same pixel, with Y increasing upwards.
+                var display = Display.displays[1];
+                var bounds = new RectInt(Mathf.RoundToInt(RawPointer.x - Pointer.x),
+                    Screen.height - display.systemHeight - Mathf.RoundToInt(RawPointer.y - Pointer.y),
+                    display.systemWidth, display.systemHeight);
+                if (!secondaryBounds.HasValue || !secondaryBounds.Value.Equals(bounds))
+                {
+                    secondaryBounds = bounds;
+                    Debug.Log($"[SecondScreen] Secondary bounds relative to main top-left (Unity pixels): {bounds}");
+                }
+            }
+        }
+
+        public static Vector3 MousePosition()
+        {
+            if (!Active) return Input.mousePosition;
+            SamplePointer();
+            return Pointer;
+        }
+
+        private void Update()
+        {
+            if (surface != null && (!Ready() || WindowRoot == null || !Display.displays[1].active)) Close();
+            if (surface != null) SyncStoreView();
+            if (Active) canvas.scaleFactor = PanelScale();
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            if (ctrl && shift && Input.GetKeyDown(KeyCode.F10)) { wanted = false; Close(); return; }
+            if (ctrl && Input.GetKeyDown(KeyCode.F9) && !KeyBindHelper.SuppressHotkeys && !StoreUIManager.IsAnyTyping() && !Busy())
+            {
+                if (shift)
+                {
+                    wanted = !wanted;
+                    if (!wanted) Close();
+                    nextOpenAttempt = 0;
+                }
+                else if (Active) { SamplePointer(); MoveHoveredWindow(); }
+            }
+            if (wanted && surface == null && Time.unscaledTime >= nextOpenAttempt)
+            {
+                nextOpenAttempt = Time.unscaledTime + 1f;
+                if (Ready() && InStoreView() && !Busy()) Open();
+            }
+        }
+
+        // Transitions can finish after Update; hide before the next rendered frame.
+        private void LateUpdate()
+        {
+            if (surface != null && surface.activeSelf && !InStoreView()) Suspend();
+            ShopLayout.Restore();
+            SecondScreenApi.Refresh();
+        }
+
+        private static bool InStoreView()
+        {
+            var store = EmporiumEntry.Instance;
+            var map = MapUIManager.Instance;
+            return store != null && store.storePhysical != null && store.storePhysical.activeInHierarchy &&
+                PlayerStore.Instance != null && PlayerStore.Instance.playerLocation == PlayerStore.PlayerLocation.IN_STORE &&
+                (map == null || (!map.IsOutside && !map.IsInTransit)) && !TransitUI.IsOpen &&
+                !RunSummaryUI.IsOpen && !(GameOverUIManager.Instance?.uiPanel?.activeInHierarchy ?? false);
+        }
+
+        private static void SyncStoreView()
+        {
+            if (!InStoreView()) { Suspend(); return; }
+            if (surface.activeSelf) return;
+            surface.SetActive(true);
+            clearCamera.backgroundColor = new Color(0.07f, 0.08f, 0.09f);
+            pointerFrame = -1;
+            foreach (var entry in parked)
+            {
+                var window = entry.Key;
+                if (window.handler == null || !window.IsVisible()) continue;
+                ChangeDisplay(window);
+                window.rectTransform.anchoredPosition = entry.Value;
+                window.FixBounds();
+            }
+            parked.Clear();
+        }
+
+        internal static void Suspend()
+        {
+            if (!Active) return;
+            ShopLayout.Capture();
+            foreach (var entry in windows)
+                if (entry.Key.handler != null) parked[entry.Key] = entry.Key.rectTransform.anchoredPosition;
+            ReturnContent();
+            surface.SetActive(false);
+            clearCamera.backgroundColor = Color.black;
+            pointerFrame = -1;
+        }
+
+        private static bool Ready() => RenderHandler.current != null && RenderHandler.current.windowRoot != null &&
+            RenderHandler.current.windowUICanvas != null && Display.displays.Length >= 2 &&
+            (Screen.fullScreenMode == FullScreenMode.FullScreenWindow ||
+             (Screen.fullScreenMode == FullScreenMode.Windowed && Screen.mainWindowPosition == Vector2Int.zero)) &&
+            Screen.width == Display.main.systemWidth && Screen.height == Display.main.systemHeight;
+
+        private static float PanelScale()
+        {
+            var secondary = Display.displays[1];
+            // Use the same logical UI resolution, while drawing each canvas at its own native resolution.
+            float ratio = Mathf.Min((float)secondary.renderingWidth / Screen.width,
+                                    (float)secondary.renderingHeight / Screen.height);
+            return RenderHandler.current.windowUICanvas.scaleFactor * (ratio > 0 ? ratio : 1f);
+        }
+
+        internal static bool OnPanelDisplay()
+        {
+            if (PointerDisplay == 1)
+                return canvas.pixelRect.Contains(Pointer);
+            return PointerDisplay == 0 && Pointer.x >= 0 && Pointer.y >= 0 &&
+                Pointer.x < Screen.width && Pointer.y < Screen.height;
+        }
+
+        private static bool Busy() => Input.GetMouseButton(0) || UIDragHandler.isDraggingAnyUI ||
+            (ItemMouseDragHandler.current != null && ItemMouseDragHandler.current.IsDraggingItem) ||
+            (ItemMultiSelectHandler.current != null && ItemMultiSelectHandler.current.IsGroupDragging);
+
+        private static void Open()
+        {
+            if (!Display.displays[1].active) Display.displays[1].Activate();
+            if (!Display.displays[1].active) return;
+            CreateSurface();
+            AppraisalDisplay.Enable();
+            Debug.Log("[SecondScreen] Enabled. Drag containers across the desktop seam. Ctrl+Shift+F9 toggles the surface.");
+        }
+
+        private static void CreateSurface()
+        {
+            windows.Clear();
+            ItemMultiSelectHandler.current?.Cancel();
+            surface = new GameObject("Second Screen Surface", typeof(RectTransform));
+            surfaceScene = surface.scene.handle;
+            canvas = surface.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.targetDisplay = 1;
+            canvas.sortingOrder = 10;
+            canvas.scaleFactor = PanelScale();
+            surface.AddComponent<GraphicRaycaster>();
+            if (clearCamera == null)
+            {
+                var cameraObject = new GameObject("Second Screen Clear");
+                Object.DontDestroyOnLoad(cameraObject);
+                clearCamera = cameraObject.AddComponent<Camera>();
+                clearCamera.targetDisplay = 1;
+                clearCamera.cullingMask = 0;
+                clearCamera.clearFlags = CameraClearFlags.SolidColor;
+                clearCamera.depth = -100;
+            }
+            clearCamera.backgroundColor = new Color(0.07f, 0.08f, 0.09f);
+            AddShutterBackground();
+            WindowRoot = CreateRoot("Containers");
+            OverlayRoot = CreateRoot("Drag and Tooltip");
+            Canvas.ForceUpdateCanvases();
+            pointerFrame = -1;
+        }
+
+        private static void AddShutterBackground()
+        {
+            var shutter = StoreShutterButton.Instance?.shutterGameObject;
+            var sprite = shutter != null ? shutter.GetComponent<SpriteRenderer>()?.sprite : null;
+            if (sprite == null || sprite.name != "shutter_door" || sprite.packed ||
+                sprite.rect.width != 960 || sprite.rect.height != 540) return;
+
+            // Inside the vanilla door: 18 full slats, excluding the transparent surround and side rails.
+            var tileRect = new Rect(sprite.rect.x + 333, sprite.rect.y + 288, 294, 216);
+            shutterTile = Sprite.Create(sprite.texture, tileRect, Vector2.zero, sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            var image = new GameObject("Shutter Background", typeof(RectTransform)).AddComponent<Image>();
+            image.rectTransform.SetParent(canvas.transform, false);
+            image.rectTransform.SetAsFirstSibling();
+            image.rectTransform.anchorMin = Vector2.zero;
+            image.rectTransform.anchorMax = Vector2.one;
+            image.rectTransform.offsetMin = image.rectTransform.offsetMax = Vector2.zero;
+            image.raycastTarget = false;
+            image.sprite = shutterTile;
+            image.type = Image.Type.Tiled;
+        }
+
+        private static TreeNodeRender CreateRoot(string name)
+        {
+            var root = TreeNodeRender.InstantiateAsRoot(surface.transform);
+            root.name = name;
+            root.image.enabled = false;
+            root.image.raycastTarget = false;
+            root.mask.enabled = false;
+            root.rectTransform.anchorMin = Vector2.zero;
+            root.rectTransform.anchorMax = Vector2.one;
+            root.rectTransform.offsetMin = root.rectTransform.offsetMax = Vector2.zero;
+            root.rectTransform.pivot = new Vector2(0, 1);
+            return root;
+        }
+
+        private static void MoveHoveredWindow()
+        {
+            if (EventSystem.current == null) return;
+            hits.Clear();
+            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = RawPointer }, hits);
+            if (hits.Count == 0) return;
+            for (var t = hits[0].gameObject.transform; t != null; t = t.parent)
+            {
+                if (SecondScreenApi.ToggleCustom(t as RectTransform)) return;
+                var node = t.GetComponent<TreeNodeRender>();
+                if (node == null || node.window == null) continue;
+                var window = node.window;
+                if (!window.canMove || (window.parentItems.Count == 0 && !SecondScreenApi.Registered(window.rectTransform))) return;
+                Toggle(window);
+                return;
+            }
+        }
+
+        internal static bool Contains(PixelWindow window) => window != null && windows.ContainsKey(window);
+        internal static bool IsSecondary(Transform t) => Active && t != null && t.IsChildOf(surface.transform);
+
+        internal static void LocalizePointer(Transform target, ref Vector2 point)
+        {
+            if (!Active) return;
+            SamplePointer();
+            if (PointerDisplay == 1 && point.Equals((Vector2)RawPointer) && IsSecondary(target))
+                point = Pointer;
+        }
+
+        internal static void FollowItem(GameItem item, PixelWindow window, ref Vector2 mousePosition)
+        {
+            if (!Active || !(item is GameItemElement source) || source.handler == null ||
+                window?.handler == null || window.isLocked || window.IsVisible()) return;
+            if (!SecondScreenApi.Registered(window.rectTransform))
+            {
+                int saved = window == item.contentWindow && PlayerStore.Instance != null ? ContentScreen.Read(item) : -1;
+                SetNativeDisplay(window, saved < 0 ? IsSecondary(source.handler.transform) : saved == 1);
+            }
+            LocalizePointer(window.rectTransform, ref mousePosition);
+        }
+
+        internal static void Toggle(PixelWindow window)
+        {
+            ChangeDisplay(window);
+            SecondScreenApi.PlayerMoved(window.rectTransform, Contains(window));
+            if (!Contains(window)) return;
+            window.rectTransform.anchoredPosition = new Vector2(24 + (windows.Count - 1) * 24, -24 - (windows.Count - 1) * 24);
+            window.FixBounds();
+            window.ToFront();
+        }
+
+        internal static void SetNativeDisplay(PixelWindow window, bool secondary)
+        {
+            if (Contains(window) == secondary) return;
+            ChangeDisplay(window);
+            if (secondary) window.FixBounds();
+        }
+
+        internal static void ReturnRegistered(PixelWindow window)
+        {
+            parked.Remove(window);
+            if (Contains(window)) ChangeDisplay(window);
+        }
+
+        private static void ChangeDisplay(PixelWindow window)
+        {
+            if (windows.TryGetValue(window, out var home))
+            {
+                Restore(window, home);
+                windows.Remove(window);
+                return;
+            }
+            windows.Add(window, new Home { Parent = window.rectTransform.parent, Position = window.rectTransform.anchoredPosition });
+            window.rectTransform.SetParent(WindowRoot.rectTransform, false);
+        }
+
+        internal static void Forget(PixelWindow window) { windows.Remove(window); parked.Remove(window); }
+
+        private static void Restore(PixelWindow window, Home home)
+        {
+            if (window.handler == null) return;
+            var parent = home.Parent != null ? home.Parent : RenderHandler.current?.windowRoot?.transform;
+            if (parent == null) return;
+            window.rectTransform.SetParent(parent, false);
+            window.rectTransform.anchoredPosition = home.Position;
+            window.FixBounds();
+        }
+
+        internal static void PositionGhost()
+        {
+            if (!Active || !(ItemMouseDragHandler.current?.GetCurrentItem() is GameItemElement item) ||
+                !ItemMouseDragHandler.current.IsDraggingItem || item.IsDestroyed()) return;
+            SamplePointer();
+            var parent = PointerDisplay == 1 ? OverlayRoot : RenderHandler.current.overlayRoot;
+            if (item.fakeMiddle.parent != parent) item.fakeMiddle.SetParent(parent, false);
+            var local = parent.rectTransform.InverseTransformPoint(Pointer);
+            item.SetCenteredPosition(local.x, local.y);
+        }
+
+        private static void ReturnContent()
+        {
+            DraggedContainerWindows.Clear();
+            EquippedToolCursor.Return();
+            WindowDrag.Finish();
+            ItemMouseDragHandler.current?.Cancel();
+            ItemMultiSelectHandler.current?.Cancel();
+            GroupSelection.ReturnBand();
+            PopupDisplay.ReturnWindows();
+            SecondScreenApi.ReturnCustomWindows();
+            foreach (var entry in windows) Restore(entry.Key, entry.Value);
+            windows.Clear();
+        }
+
+        internal static void Close()
+        {
+            if (WindowRoot != null && WindowRoot.gameObject.scene.isLoaded) ShopLayout.Capture();
+            parked.Clear();
+            if (clearCamera != null) clearCamera.backgroundColor = Color.black;
+            surfaceScene = null;
+            if (surface == null)
+            {
+                windows.Clear();
+                GroupSelection.ReturnBand();
+                PopupDisplay.ReturnWindows();
+                SecondScreenApi.ReturnCustomWindows();
+                return;
+            }
+            if (surface.activeSelf) ReturnContent();
+            surface.SetActive(false);
+            Object.Destroy(surface);
+            if (shutterTile != null) Object.Destroy(shutterTile);
+            shutterTile = null;
+            surface = null;
+            WindowRoot = OverlayRoot = null;
+            secondaryBounds = null;
+            pointerFrame = -1;
+            Debug.Log("[SecondScreen] Panels returned. Unity releases the secondary display when the game exits.");
+        }
+
+        private void OnEnable() => SceneManager.sceneUnloaded += SceneUnloaded;
+        private void OnDisable() => SceneManager.sceneUnloaded -= SceneUnloaded;
+
+        private static void SceneUnloaded(Scene scene)
+        {
+            if (surfaceScene == scene.handle) { ShopLayout.Reset(); Close(); }
+        }
+
+        private void OnDestroy()
+        {
+            Close();
+            if (clearCamera != null) Object.Destroy(clearCamera.gameObject);
+            clearCamera = null;
+        }
+    }
+}
