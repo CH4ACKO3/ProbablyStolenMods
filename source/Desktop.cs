@@ -43,7 +43,7 @@ namespace SecondScreen
         private static Canvas canvas;
         private static Sprite shutterTile;
         internal static TreeNodeRender WindowRoot, OverlayRoot;
-        internal static bool Active => surface != null && surface.activeSelf && RenderHandler.current != null;
+        internal static bool Active => WindowRoot != null && WindowRoot.gameObject.activeInHierarchy && RenderHandler.current != null;
         private static int pointerFrame = -1;
         private static RectInt? secondaryBounds;
         private bool wanted = true;
@@ -102,14 +102,14 @@ namespace SecondScreen
             if (wanted && surface == null && Time.unscaledTime >= nextOpenAttempt)
             {
                 nextOpenAttempt = Time.unscaledTime + 1f;
-                if (Ready() && InStoreView() && !Busy()) Open();
+                if (Ready() && EmporiumEntry.Instance?.storePhysical != null && PlayerStore.Instance != null && !Busy()) Open();
             }
         }
 
         // Transitions can finish after Update; hide before the next rendered frame.
         private void LateUpdate()
         {
-            if (surface != null && surface.activeSelf && !InStoreView()) Suspend();
+            if (Active && !InStoreView()) Suspend();
             ShopLayout.Restore();
             SecondScreenApi.Refresh();
         }
@@ -127,9 +127,8 @@ namespace SecondScreen
         private static void SyncStoreView()
         {
             if (!InStoreView()) { Suspend(); return; }
-            if (surface.activeSelf) return;
-            surface.SetActive(true);
-            clearCamera.backgroundColor = new Color(0.07f, 0.08f, 0.09f);
+            if (Active) return;
+            SetPanelsActive(true);
             pointerFrame = -1;
             foreach (var entry in parked)
             {
@@ -149,9 +148,14 @@ namespace SecondScreen
             foreach (var entry in windows)
                 if (entry.Key.handler != null) parked[entry.Key] = entry.Key.rectTransform.anchoredPosition;
             ReturnContent();
-            surface.SetActive(false);
-            clearCamera.backgroundColor = Color.black;
+            SetPanelsActive(false);
             pointerFrame = -1;
+        }
+
+        private static void SetPanelsActive(bool active)
+        {
+            WindowRoot.gameObject.SetActive(active);
+            OverlayRoot.gameObject.SetActive(active);
         }
 
         private static bool Ready() => RenderHandler.current != null && RenderHandler.current.windowRoot != null &&
@@ -216,6 +220,7 @@ namespace SecondScreen
             AddShutterBackground();
             WindowRoot = CreateRoot("Containers");
             OverlayRoot = CreateRoot("Drag and Tooltip");
+            SetPanelsActive(InStoreView());
             Canvas.ForceUpdateCanvases();
             pointerFrame = -1;
         }
@@ -291,7 +296,8 @@ namespace SecondScreen
             if (!SecondScreenApi.Registered(window.rectTransform))
             {
                 int saved = window == item.contentWindow && PlayerStore.Instance != null ? ContentScreen.Read(item) : -1;
-                SetNativeDisplay(window, saved < 0 ? IsSecondary(source.handler.transform) : saved == 1);
+                bool followSource = saved < 0 || item != DraggedContainerWindows.Reopening;
+                SetNativeDisplay(window, saved == 1 || (followSource && IsSecondary(source.handler.transform)));
             }
             LocalizePointer(window.rectTransform, ref mousePosition);
         }
@@ -382,7 +388,7 @@ namespace SecondScreen
                 SecondScreenApi.ReturnCustomWindows();
                 return;
             }
-            if (surface.activeSelf) ReturnContent();
+            if (WindowRoot != null && WindowRoot.gameObject.activeSelf) ReturnContent();
             surface.SetActive(false);
             Object.Destroy(surface);
             if (shutterTile != null) Object.Destroy(shutterTile);

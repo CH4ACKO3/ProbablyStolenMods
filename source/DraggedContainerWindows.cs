@@ -7,6 +7,7 @@ namespace SecondScreen
     {
         private static GameItemElement single;
         private static readonly List<GameItemElement> group = new List<GameItemElement>();
+        internal static GameItem Reopening { get; private set; }
 
         internal static void Clear() { single = null; group.Clear(); }
 
@@ -17,7 +18,10 @@ namespace SecondScreen
         {
             if (item == null || item.IsDestroyed() || item.parentInventory == null ||
                 item.contentWindow?.handler == null || item.contentWindow.isLocked || item.contentWindow.IsVisible()) return;
-            ItemMouseDoubleClickHandler.current?.OpenContentAction(item, Desktop.MousePosition());
+            var previous = Reopening;
+            Reopening = item;
+            try { ItemMouseDoubleClickHandler.current?.OpenContentAction(item, Desktop.MousePosition()); }
+            finally { Reopening = previous; }
         }
 
         [HarmonyPatch(typeof(ItemMouseDragHandler), "StartDrag")]
