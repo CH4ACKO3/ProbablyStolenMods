@@ -93,12 +93,21 @@ try {
             Add-WorkshopRef "workshop-item-$id"
         }
         if ($code -ne 0 -or $id -eq '0') { throw "Workshop upload failed or ID unconfirmed (exit $code)." }
-        $output = & "$steam/steamcmd.exe" '+force_install_dir' $steam '+@ShutdownOnFailedCommand' '1' '+@NoPromptForPassword' '1' '+login' $env:STEAM_USERNAME '+workshop_download_item' $w.appid $id 'validate' '+quit' 2>&1
-        if ($LASTEXITCODE) { throw 'Post-upload Workshop download failed.' }
         $download = "$steam/steamapps/workshop/content/$($w.appid)/$id"
-        if (@(Get-ChildItem $download -File -Recurse).Count -ne $m.files.Count) { throw 'Downloaded Workshop file count mismatch.' }
-        foreach ($file in $m.files) {
-            if ((Get-FileHash -LiteralPath "$download/$($file.path)").Hash -cne $file.sha256) { throw "Downloaded Workshop checksum mismatch: $($file.path)" }
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                $output = & "$steam/steamcmd.exe" '+force_install_dir' $steam '+@ShutdownOnFailedCommand' '1' '+@NoPromptForPassword' '1' '+login' $env:STEAM_USERNAME '+workshop_download_item' $w.appid $id 'validate' '+quit' 2>&1
+                if ($LASTEXITCODE) { throw 'Post-upload Workshop download failed.' }
+                if (@(Get-ChildItem $download -File -Recurse).Count -ne $m.files.Count) { throw 'Downloaded Workshop file count mismatch.' }
+                foreach ($file in $m.files) {
+                    if ((Get-FileHash -LiteralPath "$download/$($file.path)").Hash -cne $file.sha256) { throw "Downloaded Workshop checksum mismatch: $($file.path)" }
+                }
+                break
+            } catch {
+                if ($attempt -ge 5) { throw }
+                Write-Warning "Workshop download not yet verified (attempt $attempt). Retrying in 60 seconds."
+                Start-Sleep -Seconds 60
+            }
         }
         Write-Host "Workshop $id uploaded and downloaded files verified."
     } finally { Pop-Location }
