@@ -29,11 +29,14 @@ function Escape-Vdf([string]$value) { $value.Replace('\','\\').Replace('"','\"')
 function Write-WorkshopPayload([string]$Id, [string]$Path) {
     $fields = [ordered]@{
         appid=$w.appid; publishedfileid=$Id; contentfolder=$stage.Replace('\','/');
-        previewfile="$root/preview.png".Replace('\','/'); title=$w.title;
-        description=(Get-Content "$root/Description.zh-CN.bbcode" -Raw)
+        previewfile="$root/preview.png".Replace('\','/');
         changenote=(Get-Content "$root/release-notes.md" -Raw)
     }
-    if ($Id -eq '0') { $fields.visibility = '0' }
+    if ($Id -eq '0') {
+        $fields.title = $w.title
+        $fields.description = Get-Content "$root/Description.zh-CN.bbcode" -Raw
+        $fields.visibility = '0'
+    }
     $vdf = '"workshopitem"' + "`n{`n"
     foreach ($field in $fields.GetEnumerator()) { $vdf += '  "' + $field.Key + '" "' + (Escape-Vdf $field.Value) + '"'+ "`n" }
     [IO.File]::WriteAllText($Path, $vdf + "}`n", [Text.UTF8Encoding]::new($false))
@@ -90,7 +93,7 @@ try {
             Add-WorkshopRef "workshop-item-$id"
         }
         if ($code -ne 0 -or $id -eq '0') { throw "Workshop upload failed or ID unconfirmed (exit $code)." }
-        $output = & "$steam/steamcmd.exe" '+@ShutdownOnFailedCommand' '1' '+@NoPromptForPassword' '1' '+login' $env:STEAM_USERNAME '+workshop_download_item' $w.appid $id 'validate' '+quit' 2>&1
+        $output = & "$steam/steamcmd.exe" '+force_install_dir' $steam '+@ShutdownOnFailedCommand' '1' '+@NoPromptForPassword' '1' '+login' $env:STEAM_USERNAME '+workshop_download_item' $w.appid $id 'validate' '+quit' 2>&1
         if ($LASTEXITCODE) { throw 'Post-upload Workshop download failed.' }
         $download = "$steam/steamapps/workshop/content/$($w.appid)/$id"
         if (@(Get-ChildItem $download -File -Recurse).Count -ne $m.files.Count) { throw 'Downloaded Workshop file count mismatch.' }
