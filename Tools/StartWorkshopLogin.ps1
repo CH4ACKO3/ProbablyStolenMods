@@ -25,4 +25,8 @@ try {
 if (!(Test-Path -LiteralPath "$directory/config/config.vdf")) { throw 'SteamCMD login configuration was not created.' }
 $account | gh secret set STEAM_USERNAME --repo $repo --env steam-workshop
 if ($LASTEXITCODE) { throw 'Setting STEAM_USERNAME failed.' }
-Write-Host "Next: follow step 2 in https://github.com/$repo/blob/main/docs/Publishing.md to authorize this new session."
+Write-Host 'Run these commands to authorize this session and check the Steam login:'
+Write-Host @'
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:LOCALAPPDATA/SecondScreenPanels/SteamCMD/config/config.vdf")) | gh secret set STEAM_CONFIG_VDF_BASE64 -R CH4ACKO3/SecondScreenPanels --env steam-workshop
+if ($LASTEXITCODE -eq 0) { gh workflow run release.yml -R CH4ACKO3/SecondScreenPanels --ref main -f operation=verify-steam }
+'@
