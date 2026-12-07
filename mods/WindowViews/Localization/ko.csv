@@ -1,0 +1,12 @@
+mod_name,창 보기
+settings_views,보기
+view_key,보기 전환 키
+view_key_tip,"LeftAlt, RightAlt, F6 등의 키 이름을 입력하세요. None을 입력하면 꺼집니다."
+view_toggle,키를 한 번 눌러 보기 목록 열기 또는 닫기
+picker,창 보기
+new_view,빈 보기 만들기
+rename,보기 이름 변경
+view_name,보기 이름
+save,저장
+cancel,취소
+view_number,보기 {0}

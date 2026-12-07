@@ -1,3 +1,4 @@
+using ProbablyStolenMods;
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
@@ -116,9 +117,9 @@ namespace SecondScreen
 
         internal static int Read(GameItem item) => ModHelper.GetModDataInt(ModId, Key(item), -1);
 
-        private static void Postfix(GameItem __instance, PixelWindow window)
+        private static void Postfix(GameItem __instance, PixelWindow window, bool __runOriginal)
         {
-            if (Desktop.Active && PlayerStore.Instance != null && window?.handler != null &&
+            if (__runOriginal && Desktop.Active && PlayerStore.Instance != null && window?.handler != null &&
                 window == __instance.contentWindow && window.IsVisible() && !SecondScreenApi.Registered(window.rectTransform))
                 ModHelper.SetModDataInt(ModId, Key(__instance), Desktop.Contains(window) ? 1 : 0);
         }

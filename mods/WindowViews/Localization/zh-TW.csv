@@ -1,0 +1,12 @@
+mod_name,視窗檢視
+settings_views,檢視
+view_key,切換檢視與跨檢視拖放快速鍵
+view_key_tip,可輸入 LeftAlt、RightAlt 或 F6 等鍵名，輸入 None 即可停用。
+view_toggle,按一下快捷鍵切換視窗檢視（預設為按住顯示）
+picker,視窗檢視
+new_view,新增空白檢視
+rename,重新命名檢視
+view_name,檢視名稱
+save,儲存
+cancel,取消
+view_number,檢視 {0}

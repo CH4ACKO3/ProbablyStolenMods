@@ -1,0 +1,12 @@
+mod_name,Widoki okien
+settings_views,Widoki
+view_key,Klawisz zmiany widoku
+view_key_tip,"Wpisz nazwę klawisza, np. LeftAlt, RightAlt lub F6. Wpisz None, aby wyłączyć."
+view_toggle,Otwieraj i zamykaj listę widoków jednym naciśnięciem
+picker,Widoki okien
+new_view,Nowy pusty widok
+rename,Zmień nazwę widoku
+view_name,Nazwa widoku
+save,Zapisz
+cancel,Anuluj
+view_number,Widok {0}

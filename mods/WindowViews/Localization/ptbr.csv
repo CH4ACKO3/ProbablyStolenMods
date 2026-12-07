@@ -1,0 +1,12 @@
+mod_name,Vistas de janelas
+settings_views,Vistas
+view_key,Tecla para trocar de vista
+view_key_tip,"Digite o nome de uma tecla, como LeftAlt, RightAlt ou F6. Use None para desativar."
+view_toggle,Abrir e fechar as vistas com um toque
+picker,Vistas de janelas
+new_view,Nova vista vazia
+rename,Renomear vista
+view_name,Nome da vista
+save,Salvar
+cancel,Cancelar
+view_number,Vista {0}

@@ -49,6 +49,7 @@ namespace SecondScreen
 
         internal static void Capture()
         {
+            ModHelper.Lookup<System.Action>(ViewDisplayServices.ViewsId, "end-preview")?.Invoke();
             if (!Desktop.Active || PlayerStore.Instance == null || pending == PlayerStore.Instance) return;
             var layout = new Layout();
             var root = Desktop.WindowRoot.transform;

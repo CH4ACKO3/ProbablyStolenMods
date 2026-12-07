@@ -1,0 +1,12 @@
+mod_name,Виды окон
+settings_views,Виды
+view_key,Клавиша переключения видов
+view_key_tip,"Введите имя клавиши, например LeftAlt, RightAlt или F6. Для отключения введите None."
+view_toggle,Переключать список видов одним нажатием
+picker,Виды окон
+new_view,Новый пустой вид
+rename,Переименовать вид
+view_name,Название вида
+save,Сохранить
+cancel,Отмена
+view_number,Вид {0}

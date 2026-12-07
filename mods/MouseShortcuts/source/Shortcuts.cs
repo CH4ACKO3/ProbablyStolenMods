@@ -45,6 +45,14 @@ namespace RightClickClose
                 () => "当前方向放不下时，在同一落点尝试其他三个方向，不自动翻面。预览临时旋转，放下时才应用；手动旋转仍可用。");
         }
 
+        internal static void AddOptions()
+        {
+            const string id = "ch4acko3_right_click_close";
+            ModHelper.AddGameOptionSection(id, "controls", () => "鼠标快捷操作");
+            foreach (var entry in new[] { CounterSell, CounterPurchase, PreferContainer, AutoRotate, ForceDialogue })
+                ProbablyStolenMods.GameSettings.Toggle(id, entry);
+        }
+
         private static ConfigEntry<string> Define(ModConfig config, string key, string value, string section, string label)
             => config.Define(key, value, section, () => label, tooltip: () =>
                 "Mouse1=右键，Mouse2=中键，Mouse3/Mouse4=侧键，WheelUp/WheelDown=滚轮；也可填 Q、F6 等键名。Ctrl+Q 等组合键可用，逗号分隔多个按键，留空或 None 禁用。不支持左键；同一区域避免重复绑定。");

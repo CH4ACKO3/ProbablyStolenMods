@@ -1,0 +1,9 @@
+<Mod>
+  <ID>ch4acko3_window_views</ID>
+  <Name>窗口视图 / Window Views</Name>
+  <Author>CH4ACKO3</Author>
+  <ModVersion>0.1.0</ModVersion>
+  <Description>按住左 Alt 切换工作视图。每个视图分别记住打开的面板和位置，支持跨视图拖放。安装副屏面板时可使用两个屏幕。</Description>
+  <Assemblies><Assembly>WindowViews.dll</Assembly></Assemblies>
+  <Capabilities />
+</Mod>

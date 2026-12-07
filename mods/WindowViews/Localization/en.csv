@@ -1,0 +1,12 @@
+mod_name,Window views
+settings_views,Views
+view_key,View switcher shortcut
+view_key_tip,"Choose a key such as LeftAlt, RightAlt or F6. Use None to disable."
+view_toggle,Press once to toggle the view switcher
+picker,Window views
+new_view,New empty view
+rename,Rename view
+view_name,View name
+save,Save
+cancel,Cancel
+view_number,View {0}

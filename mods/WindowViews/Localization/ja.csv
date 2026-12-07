@@ -1,0 +1,12 @@
+mod_name,ウィンドウビュー
+settings_views,ビュー
+view_key,ビュー切り替えキー
+view_key_tip,LeftAlt、RightAlt、F6 などのキー名を入力してください。None で無効になります。
+view_toggle,キーを押すたびにビュー一覧を開閉する
+picker,ウィンドウビュー
+new_view,空のビューを作成
+rename,ビュー名を変更
+view_name,ビュー名
+save,保存
+cancel,キャンセル
+view_number,ビュー {0}

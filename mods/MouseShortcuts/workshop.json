@@ -1,5 +1,11 @@
 {
   "appid": "4348910",
   "publishedfileid": "3831369892",
-  "title": "鼠标快捷操作 / Mouse Shortcuts"
+  "title": "鼠标快捷操作 / Mouse Shortcuts",
+  "folder": "RightClickClose",
+  "modId": "ch4acko3_right_click_close",
+  "include": [
+    "使用说明.txt"
+  ],
+  "descriptions": "docs"
 }

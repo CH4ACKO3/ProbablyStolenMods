@@ -1,0 +1,12 @@
+mod_name,Viste delle finestre
+settings_views,Viste
+view_key,Tasto per cambiare vista
+view_key_tip,"Inserisci un tasto come LeftAlt, RightAlt o F6. Usa None per disattivare."
+view_toggle,Apri e chiudi le viste con una pressione
+picker,Viste delle finestre
+new_view,Nuova vista vuota
+rename,Rinomina vista
+view_name,Nome della vista
+save,Salva
+cancel,Annulla
+view_number,Vista {0}

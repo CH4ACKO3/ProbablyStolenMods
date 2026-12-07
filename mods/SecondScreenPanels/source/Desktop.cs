@@ -1,3 +1,4 @@
+using ProbablyStolenMods;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -9,16 +10,20 @@ namespace SecondScreen
     public sealed class Mod : IMod
     {
         private Desktop desktop;
-        public void Init(ModManifest manifest) { }
+        public void Init(ModManifest manifest) => ScreenShortcut.Init();
         public void OnEnable()
         {
             ModHook.OnGameLoadedLate += ShopLayout.Loaded;
             desktop = new GameObject("Second Screen Prototype").AddComponent<Desktop>();
+            ViewDisplayServices.Enable();
+            ScreenShortcut.AddOptions();
             Object.DontDestroyOnLoad(desktop.gameObject);
         }
         public void OnDisable()
         {
             ModHook.OnGameLoadedLate -= ShopLayout.Loaded;
+            ViewDisplayServices.Disable();
+            ModHelper.RemoveGameOptions(ContentScreen.ModId);
             if (desktop != null) { Desktop.Close(); Object.Destroy(desktop.gameObject); }
             ShopLayout.Reset();
             AppraisalDisplay.Disable();
@@ -74,6 +79,29 @@ namespace SecondScreen
             }
         }
 
+        // Query the shared desktop edges when opening the picker, even before the pointer has visited display 1.
+        internal static bool SecondaryOnLeft()
+        {
+            if (Display.displays.Length < 2) return false;
+            var second = Display.displays[1];
+            if (second.active)
+            {
+                for (int y = 0; y <= Screen.height; y += Mathf.Max(1, second.systemHeight / 2))
+                {
+                    if (Display.RelativeMouseAt(new Vector3(-1, y)).z == 1) return true;
+                    if (Display.RelativeMouseAt(new Vector3(Screen.width + 1, y)).z == 1) return false;
+                }
+                // A staggered or vertically stacked pair may meet along a horizontal edge.
+                for (int x = 0; x <= Screen.width; x += Mathf.Max(1, second.systemWidth / 2))
+                    foreach (int y in new[] { -1, Screen.height + 1 })
+                    {
+                        var local = Display.RelativeMouseAt(new Vector3(x, y));
+                        if (local.z == 1) return x - local.x + second.systemWidth * .5f < Screen.width * .5f;
+                    }
+            }
+            return secondaryBounds.HasValue && secondaryBounds.Value.center.x < Screen.width * .5f;
+        }
+
         public static Vector3 MousePosition()
         {
             if (!Active) return Input.mousePosition;
@@ -89,9 +117,11 @@ namespace SecondScreen
             bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             if (ctrl && shift && Input.GetKeyDown(KeyCode.F10)) { wanted = false; Close(); return; }
-            if (ctrl && Input.GetKeyDown(KeyCode.F9) && !KeyBindHelper.SuppressHotkeys && !StoreUIManager.IsAnyTyping() && !Busy())
+            bool toggle = ScreenShortcut.Pressed(ctrl, shift);
+            bool move = ctrl && !shift && Input.GetKeyDown(KeyCode.F9);
+            if ((toggle || move) && !InputGuard.SecondaryBlocked() && !ShopInput.Busy())
             {
-                if (shift)
+                if (toggle)
                 {
                     wanted = !wanted;
                     if (!wanted) Close();
@@ -102,31 +132,22 @@ namespace SecondScreen
             if (wanted && surface == null && Time.unscaledTime >= nextOpenAttempt)
             {
                 nextOpenAttempt = Time.unscaledTime + 1f;
-                if (Ready() && EmporiumEntry.Instance?.storePhysical != null && PlayerStore.Instance != null && !Busy()) Open();
+                if (Ready() && EmporiumEntry.Instance?.storePhysical != null && PlayerStore.Instance != null && !ShopInput.Busy()) Open();
             }
         }
 
         // Transitions can finish after Update; hide before the next rendered frame.
         private void LateUpdate()
         {
-            if (Active && !InStoreView()) Suspend();
+            if (Active && !ShopInput.InStoreView()) Suspend();
             ShopLayout.Restore();
+            ModHelper.Lookup<System.Action>(ViewDisplayServices.ViewsId, "restore")?.Invoke();
             SecondScreenApi.Refresh();
-        }
-
-        private static bool InStoreView()
-        {
-            var store = EmporiumEntry.Instance;
-            var map = MapUIManager.Instance;
-            return store != null && store.storePhysical != null && store.storePhysical.activeInHierarchy &&
-                PlayerStore.Instance != null && PlayerStore.Instance.playerLocation == PlayerStore.PlayerLocation.IN_STORE &&
-                (map == null || (!map.IsOutside && !map.IsInTransit)) && !TransitUI.IsOpen &&
-                !RunSummaryUI.IsOpen && !(GameOverUIManager.Instance?.uiPanel?.activeInHierarchy ?? false);
         }
 
         private static void SyncStoreView()
         {
-            if (!InStoreView()) { Suspend(); return; }
+            if (!ShopInput.InStoreView()) { Suspend(); return; }
             if (Active) return;
             SetPanelsActive(true);
             pointerFrame = -1;
@@ -181,17 +202,13 @@ namespace SecondScreen
                 Pointer.x < Screen.width && Pointer.y < Screen.height;
         }
 
-        private static bool Busy() => Input.GetMouseButton(0) || UIDragHandler.isDraggingAnyUI ||
-            (ItemMouseDragHandler.current != null && ItemMouseDragHandler.current.IsDraggingItem) ||
-            (ItemMultiSelectHandler.current != null && ItemMultiSelectHandler.current.IsGroupDragging);
-
         private static void Open()
         {
             if (!Display.displays[1].active) Display.displays[1].Activate();
             if (!Display.displays[1].active) return;
             CreateSurface();
             AppraisalDisplay.Enable();
-            Debug.Log("[SecondScreen] Enabled. Drag containers across the desktop seam. Ctrl+Shift+F9 toggles the surface.");
+            Debug.Log("[SecondScreen] Enabled. Drag containers across the desktop seam.");
         }
 
         private static void CreateSurface()
@@ -220,7 +237,7 @@ namespace SecondScreen
             AddShutterBackground();
             WindowRoot = CreateRoot("Containers");
             OverlayRoot = CreateRoot("Drag and Tooltip");
-            SetPanelsActive(InStoreView());
+            SetPanelsActive(ShopInput.InStoreView());
             Canvas.ForceUpdateCanvases();
             pointerFrame = -1;
         }
@@ -295,7 +312,11 @@ namespace SecondScreen
                 window?.handler == null || window.isLocked || window.IsVisible()) return;
             if (!SecondScreenApi.Registered(window.rectTransform))
             {
-                int saved = window == item.contentWindow && PlayerStore.Instance != null ? ContentScreen.Read(item) : -1;
+                int saved = -1;
+                if (window == item.contentWindow && PlayerStore.Instance != null)
+                {
+                    saved = ModHelper.Lookup<System.Func<GameItem, int?>>(ViewDisplayServices.ViewsId, "preferred-display")?.Invoke(item) ?? ContentScreen.Read(item);
+                }
                 bool followSource = saved < 0 || item != DraggedContainerWindows.Reopening;
                 SetNativeDisplay(window, saved == 1 || (followSource && IsSecondary(source.handler.transform)));
             }

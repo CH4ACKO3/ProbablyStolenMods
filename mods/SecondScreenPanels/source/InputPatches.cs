@@ -1,3 +1,4 @@
+using ProbablyStolenMods;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -61,25 +62,6 @@ namespace SecondScreen
             if (secondaryCursor != null && RenderHandler.current?.overlayRoot != null)
                 secondaryCursor.SetParent(RenderHandler.current.overlayRoot, false);
             secondaryCursor = null;
-        }
-    }
-
-    internal static class InputGuard
-    {
-        private static readonly FieldInfo Block = AccessTools.Field(typeof(OverlayHandler), "mouseBlockStacks");
-        private static readonly FieldInfo Fade = AccessTools.Field(typeof(OverlayHandler), "isFadeBlock");
-        private static readonly FieldInfo Confirm = AccessTools.Field(typeof(OverlayHandler), "confirmWindow");
-        internal static bool SecondaryBlocked()
-        {
-            var overlay = OverlayHandler.current;
-            var ui = StoreUIManager.Instance;
-            return KeyBindHelper.SuppressHotkeys || StoreUIManager.IsAnyTyping() ||
-                (RenderHandler.current != null && !RenderHandler.current.windowUICanvas.gameObject.activeInHierarchy) ||
-                (ui?.blackscreen?.gameObject.activeInHierarchy ?? false) ||
-                (ui?.escapeUIManager?.menuPanel?.activeInHierarchy ?? false) || (ui?.gameOptionUIManager?.IsOpen ?? false) ||
-                (EndOfDayUIManager.Instance?.IsOpen ?? false) || WildNetworkUI.IsOpen ||
-                (overlay != null && ((int)Block.GetValue(overlay) > 0 || (bool)Fade.GetValue(overlay) ||
-                    ((PixelWindow)Confirm.GetValue(overlay))?.IsVisible() == true || overlay.itemChooseWindow?.IsVisible() == true));
         }
     }
 

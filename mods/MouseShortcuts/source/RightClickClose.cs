@@ -13,12 +13,14 @@ namespace RightClickClose
         public void OnEnable()
         {
             Enabled = true;
+            Shortcuts.AddOptions();
             ModCompatibility.Enable();
-            Debug.Log("[RightClickClose] Mouse shortcuts enabled v1.6.21");
+            Debug.Log("[RightClickClose] Mouse shortcuts enabled");
         }
         public void OnDisable()
         {
             Enabled = false;
+            ModHelper.RemoveGameOptions("ch4acko3_right_click_close");
             ModCompatibility.Disable();
             RightClick.Reset();
             ShopShortcuts.Reset();
@@ -35,6 +37,7 @@ namespace RightClickClose
         private static int polledFrame = -1;
         internal static bool Consumed => Shortcuts.ConsumedKeys.Contains(KeyCode.Mouse1);
         internal static bool MiddleConsumed => Shortcuts.ConsumedKeys.Contains(KeyCode.Mouse2);
+        internal static bool ViewsClaimWheel => ModHelper.Lookup<System.Func<bool>>("ch4acko3_window_views", "claims-wheel")?.Invoke() == true;
         internal static bool ScrollConsumed;
         private static float lastScrollTime = float.NegativeInfinity;
 
@@ -55,6 +58,7 @@ namespace RightClickClose
             ScrollConsumed = false;
             Shortcuts.BeginFrame();
             float scroll = Input.mouseScrollDelta.y;
+            if (scroll != 0 && ViewsClaimWheel) return;
             bool newScrollGesture = scroll != 0 && Time.unscaledTime - lastScrollTime > 0.3f;
             if (scroll != 0) lastScrollTime = Time.unscaledTime;
             if (!Mod.Enabled || (!Input.anyKeyDown && scroll == 0)) return;

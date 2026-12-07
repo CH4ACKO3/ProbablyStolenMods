@@ -11,6 +11,10 @@ namespace SecondScreen
 
         internal static void Clear() { single = null; group.Clear(); }
 
+        internal static bool TemporarilyClosed(int id) =>
+            (single?.uniqueId == id && !IsOpen(single)) ||
+            group.Exists(item => item?.uniqueId == id && !IsOpen(item));
+
         private static bool IsOpen(GameItemElement item) =>
             item?.contentWindow?.handler != null && item.contentWindow.IsVisible();
 
@@ -29,7 +33,11 @@ namespace SecondScreen
         {
             private static void Prefix(GameItemElement ___currentItem)
             {
-                if (Desktop.Active && IsOpen(___currentItem)) single = ___currentItem;
+                if (Desktop.Active && IsOpen(___currentItem))
+                {
+                    ModHelper.Lookup<System.Action>(ViewDisplayServices.ViewsId, "before-container-drag")?.Invoke();
+                    single = ___currentItem;
+                }
             }
         }
 
@@ -60,6 +68,7 @@ namespace SecondScreen
                 if (!Desktop.Active) return;
                 foreach (var item in ___selectedItems)
                     if (IsOpen(item)) group.Add(item);
+                if (group.Count != 0) ModHelper.Lookup<System.Action>(ViewDisplayServices.ViewsId, "before-container-drag")?.Invoke();
             }
         }
 

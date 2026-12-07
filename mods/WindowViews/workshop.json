@@ -1,0 +1,12 @@
+{
+  "appid": "4348910",
+  "publishedfileid": "0",
+  "title": "窗口视图 / Window Views",
+  "folder": "WindowViews",
+  "modId": "ch4acko3_window_views",
+  "include": [
+    "README.md",
+    "Localization"
+  ],
+  "descriptions": "releases"
+}

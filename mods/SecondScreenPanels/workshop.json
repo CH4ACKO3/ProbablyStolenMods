@@ -1,4 +1,11 @@
 {
   "appid": "4348910",
-  "title": "副屏面板"
+  "publishedfileid": "3851558606",
+  "title": "副屏面板",
+  "folder": "SecondScreenPrototype",
+  "modId": "ch4acko3_second_screen_prototype",
+  "include": [
+    "README.md"
+  ],
+  "descriptions": "releases"
 }

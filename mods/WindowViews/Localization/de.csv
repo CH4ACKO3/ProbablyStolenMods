@@ -1,0 +1,12 @@
+mod_name,Fensteransichten
+settings_views,Ansichten
+view_key,Taste für den Ansichtswechsel
+view_key_tip,"Tastennamen wie LeftAlt, RightAlt oder F6 eingeben, zum Deaktivieren None."
+view_toggle,Ansichtsauswahl mit einem Tastendruck umschalten
+picker,Fensteransichten
+new_view,Neue leere Ansicht
+rename,Ansicht umbenennen
+view_name,Name der Ansicht
+save,Speichern
+cancel,Abbrechen
+view_number,Ansicht {0}

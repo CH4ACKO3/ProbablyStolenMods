@@ -21,7 +21,7 @@ namespace RightClickClose
         private static Vector2 pivot, position;
         private static Quaternion rotation;
 
-        private static bool Enabled => Mod.Enabled && Shortcuts.AutoRotate.Value;
+        private static bool Enabled => Mod.Enabled && Shortcuts.AutoRotate.Value && !RightClick.ViewsClaimWheel;
 
         internal static SlotMarker FindSlot(GameInventory inventory, GameItem item, int amount,
             Vector2 center, GridShape shape, TagSystem state)

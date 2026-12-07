@@ -1,0 +1,12 @@
+mod_name,窗口视图
+settings_views,视图
+view_key,视图与跨视图拖放快捷键
+view_key_tip,可输入 LeftAlt、RightAlt 或 F6 等键名，输入 None 关闭。
+view_toggle,单击快捷键开关窗口视图（默认按住显示）
+picker,窗口视图
+new_view,新建空视图
+rename,命名视图
+view_name,视图名称
+save,保存
+cancel,取消
+view_number,视图 {0}

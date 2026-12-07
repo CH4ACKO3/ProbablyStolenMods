@@ -1,0 +1,12 @@
+mod_name,Vues des fenêtres
+settings_views,Vues
+view_key,Raccourci des vues
+view_key_tip,"Saisissez LeftAlt, RightAlt ou F6, par exemple. Saisissez None pour désactiver."
+view_toggle,Ouvrir et fermer les vues par simple pression
+picker,Vues des fenêtres
+new_view,Nouvelle vue vide
+rename,Renommer la vue
+view_name,Nom de la vue
+save,Enregistrer
+cancel,Annuler
+view_number,Vue {0}

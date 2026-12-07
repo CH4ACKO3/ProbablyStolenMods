@@ -1,0 +1,143 @@
+name: Mod builds and releases
+on:
+  push:
+    branches: [main]
+    tags: ['MouseShortcuts/v*', 'SecondScreenPanels/v*', 'WindowViews/v*']
+  workflow_dispatch:
+    inputs:
+      mod:
+        description: Mod
+        type: choice
+        options: [MouseShortcuts, SecondScreenPanels, WindowViews]
+        required: true
+      operation:
+        description: Operation
+        type: choice
+        options: [build, verify-steam]
+        default: build
+permissions:
+  contents: read
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      mods: ${{ steps.select.outputs.mods }}
+    steps:
+      - id: select
+        shell: python
+        env:
+          SELECTED: ${{ inputs.mod }}
+        run: |
+          import json, os, re
+          mods = ["MouseShortcuts", "SecondScreenPanels", "WindowViews"]
+          if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+              if os.environ["GITHUB_REF"] != "refs/heads/main":
+                  raise ValueError("Run manual jobs from main")
+              mods = [os.environ["SELECTED"]]
+          elif os.environ["GITHUB_REF_TYPE"] == "tag":
+              match = re.fullmatch(r"(MouseShortcuts|SecondScreenPanels|WindowViews)/v\d+\.\d+\.\d+", os.environ["GITHUB_REF_NAME"])
+              if not match:
+                  raise ValueError("Invalid mod tag")
+              mods = [match[1]]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("mods=" + json.dumps(mods), file=out)
+  build:
+    needs: select
+    strategy:
+      fail-fast: false
+      matrix:
+        mod: ${{ fromJSON(needs.select.outputs.mods) }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      MOD: ${{ matrix.mod }}
+      RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build and verify package
+        shell: pwsh
+        env:
+          BUILD_REFERENCES_KEY: ${{ secrets.BUILD_REFERENCES_KEY }}
+        run: |
+          if ($env:RELEASE_TAG) {
+            git merge-base --is-ancestor HEAD origin/main
+            if ($LASTEXITCODE) { throw 'Publish a commit from main.' }
+          }
+          ./Tools/References.ps1 -ManagedDir "$env:RUNNER_TEMP/managed"
+          ./Tools/Build.ps1 -Mod $env:MOD -ManagedDir "$env:RUNNER_TEMP/managed" -Tag $env:RELEASE_TAG
+          ./Tools/PublishWorkshop.ps1 -Mod $env:MOD -ArtifactRoot "artifacts/$env:MOD/package" -DryRun
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: package-${{ matrix.mod }}
+          path: artifacts/${{ matrix.mod }}/package/
+          if-no-files-found: error
+  github-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [select, build]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      MOD: ${{ fromJSON(needs.select.outputs.mods)[0] }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: package-${{ env.MOD }}
+          path: package
+      - shell: pwsh
+        run: |
+          $m = Get-Content package/package.json -Raw | ConvertFrom-Json
+          $zip = Join-Path package $m.archive
+          if ($m.tag -cne $env:GITHUB_REF_NAME -or $m.mod -cne $env:MOD -or (Get-FileHash $zip).Hash -cne $m.archiveSha256) { throw 'Release artifact mismatch.' }
+          gh release view $m.tag *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload $m.tag $zip package/package.json --clobber }
+          else { gh release create $m.tag $zip package/package.json --verify-tag --title "$env:MOD $($m.version)" --notes-file package/release-notes.md }
+          if ($LASTEXITCODE) { throw 'GitHub Release failed.' }
+  steam:
+    if: always() && needs.build.result == 'success' && (needs.github-release.result == 'success' || inputs.operation == 'verify-steam')
+    needs: [select, build, github-release]
+    runs-on: windows-latest
+    timeout-minutes: 18
+    environment: steam-workshop
+    concurrency:
+      group: workshop-publisher
+      queue: max
+    permissions:
+      actions: read
+      contents: write
+    env:
+      MOD: ${{ fromJSON(needs.select.outputs.mods)[0] }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: package-${{ env.MOD }}
+          path: package
+      - name: Steam Workshop
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+          STEAM_CONFIG_VDF_BASE64: ${{ secrets.STEAM_CONFIG_VDF_BASE64 }}
+          STEAM_SESSION_KEY: ${{ secrets.STEAM_SESSION_KEY }}
+          STEAM_SESSION_OUTPUT: ${{ runner.temp }}/probably-stolen-session.json
+          OPERATION: ${{ inputs.operation }}
+        run: ./Tools/PublishWorkshop.ps1 -Mod $env:MOD -ArtifactRoot package -CheckOnly:($env:OPERATION -eq 'verify-steam')
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: steam-session-state
+          path: ${{ runner.temp }}/probably-stolen-session.json
+          if-no-files-found: ignore
+          retention-days: 90
