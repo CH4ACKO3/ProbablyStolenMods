@@ -8,13 +8,14 @@ $configFile = Join-Path (Split-Path $PSScriptRoot) "mods/$Mod/workshop.json"
 if ((Get-FileHash $configFile).Hash -cne (Get-FileHash "$root/workshop.json").Hash -or $w.appid -cne '4348910') { throw 'Workshop binding differs from project.' }
 if ($m.mod -cne $Mod -or $m.version -notmatch '^\d+\.\d+\.\d+$' -or $m.archive -cne "$Mod-$($m.version).zip") { throw 'Invalid package identity.' }
 if (!$DryRun -and !$CheckOnly -and ($m.tag -cne "$Mod/v$($m.version)" -or $env:GITHUB_REF -cne "refs/tags/$($m.tag)")) { throw 'Publishing requires the selected version tag.' }
+$preview = if (Test-Path -LiteralPath "$root/preview.gif") { 'preview.gif' } else { 'preview.png' }
 foreach ($entry in @(
     @($m.archive, $m.archiveSha256), @('Description.zh-CN.bbcode', $m.descriptionSha256),
-    @('preview.png', $m.previewSha256),
+    @($preview, $m.previewSha256),
     @('release-notes.md', $m.notesSha256), @('workshop.json', $m.workshopSha256))) {
     if ((Get-FileHash -LiteralPath "$root/$($entry[0])").Hash -cne $entry[1]) { throw "Checksum mismatch: $($entry[0])" }
 }
-if ((Get-Item "$root/preview.png").Length -ge 1MB) { throw 'Workshop preview must be smaller than 1 MB.' }
+if ((Get-Item "$root/$preview").Length -ge 1MB) { throw 'Workshop preview must be smaller than 1 MB.' }
 $stage = Join-Path $root $w.folder
 $actual = @(Get-ChildItem -LiteralPath $stage -File -Recurse)
 if (!$actual.Count -or $actual.Count -ne $m.files.Count) { throw 'Unexpected package contents.' }
@@ -29,7 +30,7 @@ function Escape-Vdf([string]$value) { $value.Replace('\','\\').Replace('"','\"')
 function Write-WorkshopPayload([string]$Id, [string]$Path) {
     $fields = [ordered]@{
         appid=$w.appid; publishedfileid=$Id; contentfolder=$stage.Replace('\','/');
-        previewfile="$root/preview.png".Replace('\','/');
+        previewfile="$root/$preview".Replace('\','/');
         changenote=(Get-Content "$root/release-notes.md" -Raw)
     }
     if ($Id -eq '0') {

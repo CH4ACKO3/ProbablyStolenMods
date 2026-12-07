@@ -25,7 +25,8 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item -LiteralPath "$OutputDir/build/$($manifest.Assemblies.Assembly)", "$project/manifest.xml", "$project/LICENSE" -Destination $stage
 foreach ($name in $w.include) { Copy-Item -Recurse -LiteralPath "$project/$name" -Destination $stage }
 Copy-Item "$project/$($w.descriptions)/Description.*.bbcode" $package
-Copy-Item -LiteralPath "$project/workshop.json","$project/artwork/preview.png" -Destination $package
+$preview = if (Test-Path -LiteralPath "$project/artwork/preview.gif") { 'preview.gif' } else { 'preview.png' }
+Copy-Item -LiteralPath "$project/workshop.json","$project/artwork/$preview" -Destination $package
 Copy-Item -LiteralPath "$project/releases/$version.md" -Destination "$package/release-notes.md"
 $archive = "$Mod-$version.zip"
 Compress-Archive -LiteralPath $stage -DestinationPath "$package/$archive"
@@ -33,7 +34,7 @@ $files = @(Get-ChildItem -LiteralPath $stage -File -Recurse | Sort-Object FullNa
     @{ path=[IO.Path]::GetRelativePath($stage,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName).Hash }
 })
 @{ mod=$Mod; version=$version; tag=$Tag; archive=$archive; archiveSha256=(Get-FileHash "$package/$archive").Hash; files=$files;
-   descriptionSha256=(Get-FileHash "$package/Description.zh-CN.bbcode").Hash; previewSha256=(Get-FileHash "$package/preview.png").Hash;
+   descriptionSha256=(Get-FileHash "$package/Description.zh-CN.bbcode").Hash; previewSha256=(Get-FileHash "$package/$preview").Hash;
    notesSha256=(Get-FileHash "$package/release-notes.md").Hash; workshopSha256=(Get-FileHash "$package/workshop.json").Hash
 } | ConvertTo-Json -Depth 4 | Set-Content "$package/package.json" -Encoding utf8NoBOM
 Write-Host "Package ready: $package/$archive"
