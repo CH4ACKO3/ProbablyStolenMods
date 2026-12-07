@@ -1,0 +1,3 @@
+display_missing,No second monitor detected. Press Win+P and select Extend.
+display_mode,Set the game to borderless fullscreen at the primary monitor’s native resolution.
+display_activation_failed,The game detected a second monitor but could not activate it. Try restarting the game.

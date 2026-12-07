@@ -53,6 +53,7 @@ namespace SecondScreen
         private static RectInt? secondaryBounds;
         private bool wanted = true;
         private float nextOpenAttempt;
+        private string lastUnavailable;
         internal static Vector3 RawPointer, Pointer;
         internal static int PointerDisplay;
 
@@ -111,7 +112,7 @@ namespace SecondScreen
 
         private void Update()
         {
-            if (surface != null && (!Ready() || WindowRoot == null || !Display.displays[1].active)) Close();
+            if (surface != null && (DisplayIssue() != null || !RenderReady() || WindowRoot == null || !Display.displays[1].active)) Close();
             if (surface != null) SyncStoreView();
             if (Active) canvas.scaleFactor = PanelScale();
             bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
@@ -123,17 +124,41 @@ namespace SecondScreen
             {
                 if (toggle)
                 {
-                    wanted = !wanted;
+                    // A failed activation can be retried without turning off auto-open.
+                    wanted = surface == null;
                     if (!wanted) Close();
-                    nextOpenAttempt = 0;
+                    else TryOpen(showStatus: true);
                 }
                 else if (Active) { SamplePointer(); MoveHoveredWindow(); }
             }
-            if (wanted && surface == null && Time.unscaledTime >= nextOpenAttempt)
+            if (wanted && surface == null && Time.unscaledTime >= nextOpenAttempt && !ShopInput.Busy())
+                TryOpen(showStatus: false);
+        }
+
+        private void TryOpen(bool showStatus)
+        {
+            nextOpenAttempt = Time.unscaledTime + 1f;
+            if (!RenderReady() || EmporiumEntry.Instance?.storePhysical == null || PlayerStore.Instance == null) return;
+
+            string issue = DisplayIssue();
+            if (issue == null)
             {
-                nextOpenAttempt = Time.unscaledTime + 1f;
-                if (Ready() && EmporiumEntry.Instance?.storePhysical != null && PlayerStore.Instance != null && !ShopInput.Busy()) Open();
+                if (Open())
+                {
+                    lastUnavailable = null;
+                    return;
+                }
+                issue = "display_activation_failed";
             }
+            if (lastUnavailable != issue || showStatus)
+            {
+                Debug.LogWarning($"[SecondScreen] {issue}: {Display.displays.Length} display(s), " +
+                    $"{Screen.fullScreenMode} {Screen.width}x{Screen.height} at {Screen.mainWindowPosition}, " +
+                    $"main display {Display.main.systemWidth}x{Display.main.systemHeight}.");
+                lastUnavailable = issue;
+            }
+            if (showStatus)
+                StoreUIManager.Instance?.Notify(ModHelper.GetLocalized(ContentScreen.ModId, issue));
         }
 
         // Transitions can finish after Update; hide before the next rendered frame.
@@ -179,11 +204,19 @@ namespace SecondScreen
             OverlayRoot.gameObject.SetActive(active);
         }
 
-        private static bool Ready() => RenderHandler.current != null && RenderHandler.current.windowRoot != null &&
-            RenderHandler.current.windowUICanvas != null && Display.displays.Length >= 2 &&
-            (Screen.fullScreenMode == FullScreenMode.FullScreenWindow ||
-             (Screen.fullScreenMode == FullScreenMode.Windowed && Screen.mainWindowPosition == Vector2Int.zero)) &&
-            Screen.width == Display.main.systemWidth && Screen.height == Display.main.systemHeight;
+        private static bool RenderReady() => RenderHandler.current != null && RenderHandler.current.windowRoot != null &&
+            RenderHandler.current.windowUICanvas != null;
+
+        private static string DisplayIssue()
+        {
+            if (Display.displays.Length < 2) return "display_missing";
+            var mode = Screen.fullScreenMode;
+            if ((mode != FullScreenMode.FullScreenWindow &&
+                !(mode == FullScreenMode.Windowed && Screen.mainWindowPosition == Vector2Int.zero)) ||
+                Screen.width != Display.main.systemWidth || Screen.height != Display.main.systemHeight)
+                return "display_mode";
+            return null;
+        }
 
         private static float PanelScale()
         {
@@ -202,13 +235,14 @@ namespace SecondScreen
                 Pointer.x < Screen.width && Pointer.y < Screen.height;
         }
 
-        private static void Open()
+        private static bool Open()
         {
             if (!Display.displays[1].active) Display.displays[1].Activate();
-            if (!Display.displays[1].active) return;
+            if (!Display.displays[1].active) return false;
             CreateSurface();
             AppraisalDisplay.Enable();
             Debug.Log("[SecondScreen] Enabled. Drag containers across the desktop seam.");
+            return true;
         }
 
         private static void CreateSurface()

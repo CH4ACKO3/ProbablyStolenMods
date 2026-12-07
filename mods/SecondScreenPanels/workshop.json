@@ -5,7 +5,7 @@
   "folder": "SecondScreenPrototype",
   "modId": "ch4acko3_second_screen_prototype",
   "include": [
-    "README.md"
+    "README.md", "Localization"
   ],
   "descriptions": "releases"
 }
