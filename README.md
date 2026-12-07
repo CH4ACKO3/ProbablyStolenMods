@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | [鼠标快捷操作](mods/MouseShortcuts) | 用鼠标快速交易、搬运物品和倒水 | [Steam 工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3831369892) |
 | [副屏面板](mods/SecondScreenPanels) | 把面板和物品拖到第二块屏幕 | [Steam 工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3851558606) |
-| [窗口视图](mods/WindowViews) | 按住左 Alt 切换桌面布局，跨视图拖放 | [GitHub Releases](https://github.com/CH4ACKO3/ProbablyStolenMods/releases?q=WindowViews) |
+| [窗口视图](mods/WindowViews) | 按住左 Alt 切换桌面布局，跨视图拖放 | [Steam 工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3852305447) |
 
 三个模组可分别安装。窗口视图支持单屏，搭配副屏面板时会记住两个屏幕的布局。
 
