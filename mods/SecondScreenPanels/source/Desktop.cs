@@ -114,7 +114,6 @@ namespace SecondScreen
         {
             if (surface != null && (DisplayIssue() != null || !RenderReady() || WindowRoot == null || !Display.displays[1].active)) Close();
             if (surface != null) SyncStoreView();
-            if (Active) canvas.scaleFactor = PanelScale();
             bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             if (ctrl && shift && Input.GetKeyDown(KeyCode.F10)) { wanted = false; Close(); return; }
@@ -165,9 +164,10 @@ namespace SecondScreen
         private void LateUpdate()
         {
             if (Active && !ShopInput.InStoreView()) Suspend();
+            bool resized = Active && UpdatePanelScale();
             ShopLayout.Restore();
             ModHelper.Lookup<System.Action>(ViewDisplayServices.ViewsId, "restore")?.Invoke();
-            SecondScreenApi.Refresh();
+            SecondScreenApi.Refresh(resized);
         }
 
         private static void SyncStoreView()
@@ -224,7 +224,27 @@ namespace SecondScreen
             // Use the same logical UI resolution, while drawing each canvas at its own native resolution.
             float ratio = Mathf.Min((float)secondary.renderingWidth / Screen.width,
                                     (float)secondary.renderingHeight / Screen.height);
-            return RenderHandler.current.windowUICanvas.scaleFactor * (ratio > 0 ? ratio : 1f);
+            return RenderHandler.current.windowUICanvas.scaleFactor * (ratio > 0 ? ratio : 1f) * ScreenShortcut.PanelScale;
+        }
+
+        private static bool UpdatePanelScale()
+        {
+            float scale = PanelScale();
+            if (Mathf.Approximately(canvas.scaleFactor, scale)) return false;
+            canvas.scaleFactor = scale;
+            Canvas.ForceUpdateCanvases();
+            var bounds = WindowRoot.rectTransform.rect.size;
+            foreach (var window in windows.Keys)
+            {
+                if (window.handler == null || !window.IsVisible()) continue;
+                var rect = window.rectTransform;
+                var pos = rect.anchoredPosition;
+                var size = Vector2.Scale(new Vector2(window.widthPixels, window.heightPixels), rect.localScale);
+                // Native PixelWindow roots have no rect of their own. Keep the title reachable without resizing the window.
+                rect.anchoredPosition = new Vector2(Mathf.Clamp(pos.x, 0, Mathf.Max(0, bounds.x - size.x)),
+                    Mathf.Clamp(pos.y, Mathf.Min(0, size.y - bounds.y), 0));
+            }
+            return true;
         }
 
         internal static bool OnPanelDisplay()

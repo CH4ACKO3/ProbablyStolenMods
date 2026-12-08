@@ -91,7 +91,7 @@ namespace SecondScreen
             return true;
         }
 
-        internal static void Refresh()
+        internal static void Refresh(bool resized)
         {
             if (bindings.Count == 0) return;
             snapshot.AddRange(bindings.Values);
@@ -100,7 +100,11 @@ namespace SecondScreen
                 foreach (var b in snapshot)
                 {
                     if (!b.Alive) Remove(b.Rect);
-                    else if (bindings.TryGetValue(b.Rect, out var current) && current == b) Sync(b);
+                    else if (bindings.TryGetValue(b.Rect, out var current) && current == b)
+                    {
+                        Sync(b);
+                        if (resized && b.Layer != null && b.Rect.gameObject.activeInHierarchy) FitWindow(b.Rect);
+                    }
                 }
             }
             finally { snapshot.Clear(); }

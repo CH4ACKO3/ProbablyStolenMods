@@ -3,7 +3,7 @@
   <ID>ch4acko3_second_screen_prototype</ID>
   <Name>副屏面板</Name>
   <Author>CH4ACKO3</Author>
-  <ModVersion>0.4.12</ModVersion>
+  <ModVersion>0.4.14</ModVersion>
   <Description>把容器和机器面板放在副屏，跨屏整理物品。拖着容器面板或物品越过两屏交界即可换屏，Ctrl+Shift+F9 切换开关。支持按主屏原生分辨率铺满主屏的游戏窗口。支持框选和成组跨屏拖动。提供第三方窗口接入 API v1。外出时副屏保留卷帘门背景，回店后恢复面板。</Description>
   <Assemblies><Assembly>SecondScreen.dll</Assembly></Assemblies>
   <Capabilities />

@@ -1,3 +1,5 @@
 display_missing,未检测到副屏。请按 Win+P 选择「扩展」后重试。
 display_mode,请将游戏设为主屏原生分辨率的无边框全屏后重试。
 display_activation_failed,检测到副屏，但游戏未能启动副屏显示。请重启游戏后重试。
+options_section,副屏面板
+panel_scale,副屏缩放比例

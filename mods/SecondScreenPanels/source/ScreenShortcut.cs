@@ -8,14 +8,21 @@ namespace SecondScreen
     {
         private static readonly string[] Chords = { "None", "Ctrl", "Shift", "Ctrl+Shift", "Alt", "Ctrl+Alt", "Shift+Alt", "Ctrl+Shift+Alt" };
         private static ConfigEntry<string> mainKey, modifiers;
+        private static ConfigEntry<int> scalePercent;
+        private const int MinScalePercent = 25, MaxScalePercent = 200;
         private static KeyCode key;
         private static int mask;
+
+        internal static float PanelScale => scalePercent.Value / 100f;
 
         internal static void Init()
         {
             var config = ModConfig.For(ContentScreen.ModId);
             mainKey = config.Define("toggle_key", "F9", "Controls", () => "副屏开关主键");
             modifiers = config.Define("toggle_modifiers", "Ctrl+Shift", "Controls", () => "副屏开关组合键", choices: Chords);
+            scalePercent = config.Define("panel_scale_percent", 100, "Display",
+                () => ModHelper.GetLocalized(ContentScreen.ModId, "panel_scale"),
+                min: MinScalePercent, max: MaxScalePercent);
             mainKey.OnChanged += _ => Read();
             modifiers.OnChanged += _ => Read();
             Read();
@@ -29,10 +36,14 @@ namespace SecondScreen
 
         internal static void AddOptions()
         {
-            ModHelper.AddGameOptionSection(ContentScreen.ModId, "controls", () => "副屏面板");
+            ModHelper.AddGameOptionSection(ContentScreen.ModId, "controls",
+                () => ModHelper.GetLocalized(ContentScreen.ModId, "options_section"));
             GameSettings.Key(ContentScreen.ModId, mainKey);
             ModHelper.AddGameOptionDropdown(ContentScreen.ModId, "controls", modifiers.Key, modifiers.Label,
                 () => Chords, () => Math.Max(0, mask), i => modifiers.Set(Chords[i]));
+            ModHelper.AddGameOptionSlider(ContentScreen.ModId, "controls", scalePercent.Key, scalePercent.Label,
+                () => scalePercent.Value, value => scalePercent.Set(Mathf.RoundToInt(value)),
+                MinScalePercent, MaxScalePercent, wholeNumbers: true, valueText: value => $"{value:0}%");
         }
 
         internal static bool Pressed(bool ctrl, bool shift)
