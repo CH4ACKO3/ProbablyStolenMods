@@ -377,15 +377,14 @@ namespace WindowViews
             ui.SetSize(18 + columns * 150, height);
             bool scrolling = rows > VisibleRows;
             if (scrolling) ui.BeginScroll(height - 58);
-            var items = PanelViews.ItemsById();
-            highlights = DemandHighlights.TryOpen();
-            bool secondaryLeft = DisplayLink.SecondaryOnLeft();
+            highlights = null;
             for (int start = 0; start < total; start += columns)
             {
                 int length = Math.Min(columns, total - start);
                 ui.BeginGrid(length, CardWidth, CardHeight, 8);
-                ui.CurrentContainer.GetComponent<GridLayoutGroup>().padding.left = (columns - length) * 75;
-                for (int id = start; id < start + length; id++) AddCard(ui, id, items, secondaryLeft);
+                var grid = ui.CurrentContainer.GetComponent<GridLayoutGroup>();
+                if (grid != null) grid.padding.left = (columns - length) * 75;
+                for (int id = start; id < start + length; id++) AddCard(ui, id);
                 ui.End();
             }
             if (scrolling) ui.End();
@@ -399,11 +398,44 @@ namespace WindowViews
                 if (scroll != null) scroll.scrollSensitivity = 0f;
                 Reveal(PanelViews.Current);
             }
-            highlights?.Refresh();
             Tint();
+            // The picker remains usable if a preview or an optional integration fails.
+            try
+            {
+                var items = PanelViews.ItemsById();
+                bool secondaryLeft = DisplayLink.SecondaryOnLeft();
+                highlights = DemandHighlights.TryOpen();
+                for (int id = 0; id < views.Count; id++)
+                {
+                    var thumbnail = new GameObject("Thumbnail", typeof(RectTransform));
+                    var frame = (RectTransform)thumbnail.transform;
+                    frame.SetParent(cards[id].Rect, false);
+                    frame.SetAsFirstSibling();
+                    frame.anchorMin = Vector2.zero;
+                    frame.anchorMax = Vector2.one;
+                    frame.offsetMin = frame.offsetMax = Vector2.zero;
+                    try
+                    {
+                        Preview(frame, views[id], items, secondaryLeft);
+                        highlights?.AddCard(frame, views[id], items);
+                    }
+                    catch (Exception ex)
+                    {
+                        thumbnail.SetActive(false);
+                        Destroy(thumbnail);
+                        Debug.LogWarning($"[WindowViews] Skipped thumbnail for view {id}: {ex}");
+                    }
+                }
+                highlights?.Refresh();
+            }
+            catch (Exception ex)
+            {
+                highlights = null;
+                Debug.LogWarning("[WindowViews] Could not draw view previews: " + ex);
+            }
         }
 
-        private void AddCard(CustomUIBuilder ui, int id, Dictionary<int, GameItem> items, bool secondaryLeft)
+        private void AddCard(CustomUIBuilder ui, int id)
         {
             var views = PanelViews.Views;
             bool create = id == views.Count;
@@ -440,9 +472,6 @@ namespace WindowViews
             }
             else
             {
-                Preview(card.Rect, views[id], items, secondaryLeft);
-                highlights?.AddCard(card.Rect, views[id], items);
-
                 var gesture = card.button.gameObject.AddComponent<ViewCardGesture>();
                 gesture.picker = this;
                 gesture.index = id;
@@ -595,6 +624,7 @@ namespace WindowViews
                 var size = pixels * scale;
                 var min = new Vector2(left / CardWidth, .675f - size.y / (2 * CardHeight));
                 var screen = Box(card, min, min + new Vector2(size.x / CardWidth, size.y / CardHeight), new Color32(19, 28, 36, 255));
+                screen.SetAsFirstSibling();
                 left += size.x + gap;
                 foreach (var p in view.panels)
                 {
