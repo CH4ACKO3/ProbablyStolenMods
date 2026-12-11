@@ -44,8 +44,10 @@ namespace SecondScreen
         private static readonly Dictionary<PixelWindow, Vector2> parked = new Dictionary<PixelWindow, Vector2>();
         private static GameObject surface;
         private static Camera clearCamera;
+        private static readonly List<DisplayInfo> displayLayout = new List<DisplayInfo>();
         private static int? surfaceScene;
         private static Canvas canvas;
+        internal static Rect SecondaryPixelRect => canvas.pixelRect;
         private static Sprite shutterTile;
         internal static TreeNodeRender WindowRoot, OverlayRoot;
         internal static bool Active => WindowRoot != null && WindowRoot.gameObject.activeInHierarchy && RenderHandler.current != null;
@@ -112,11 +114,11 @@ namespace SecondScreen
 
         private void Update()
         {
-            if (surface != null && (DisplayIssue() != null || !RenderReady() || WindowRoot == null || !Display.displays[1].active)) Close();
-            if (surface != null) SyncStoreView();
             bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             if (ctrl && shift && Input.GetKeyDown(KeyCode.F10)) { wanted = false; Close(); return; }
+            if (surface != null && (DisplayIssue() != null || !RenderReady() || WindowRoot == null || !Display.displays[1].active)) Close();
+            if (surface != null) SyncStoreView();
             bool toggle = ScreenShortcut.Pressed(ctrl, shift);
             bool move = ctrl && !shift && Input.GetKeyDown(KeyCode.F9);
             if ((toggle || move) && !InputGuard.SecondaryBlocked() && !ShopInput.Busy())
@@ -140,6 +142,7 @@ namespace SecondScreen
             if (!RenderReady() || EmporiumEntry.Instance?.storePhysical == null || PlayerStore.Instance == null) return;
 
             string issue = DisplayIssue();
+            if (issue == null) issue = OutputIssue();
             if (issue == null)
             {
                 if (Open())
@@ -218,6 +221,20 @@ namespace SecondScreen
             return null;
         }
 
+        // The canvas and all pointer routing use Unity output 1. Only activate it when
+        // Unity's desktop layout agrees with that routing and identifies the game window.
+        private static string OutputIssue()
+        {
+            Screen.GetDisplayLayout(displayLayout);
+            var main = Screen.mainWindowDisplayInfo;
+            var other = Display.displays[1];
+            if (displayLayout.Count < 2 || !main.Equals(displayLayout[0]) ||
+                main.Equals(displayLayout[1]) || displayLayout[1].width != other.systemWidth ||
+                displayLayout[1].height != other.systemHeight)
+                return "display_mapping";
+            return null;
+        }
+
         private static float PanelScale()
         {
             var secondary = Display.displays[1];
@@ -287,6 +304,7 @@ namespace SecondScreen
                 clearCamera.clearFlags = CameraClearFlags.SolidColor;
                 clearCamera.depth = -100;
             }
+            clearCamera.enabled = true;
             clearCamera.backgroundColor = new Color(0.07f, 0.08f, 0.09f);
             AddShutterBackground();
             WindowRoot = CreateRoot("Containers");
@@ -437,6 +455,7 @@ namespace SecondScreen
 
         private static void ReturnContent()
         {
+            CustomTooltipDisplay.Close();
             DraggedContainerWindows.Clear();
             EquippedToolCursor.Return();
             WindowDrag.Finish();
@@ -453,7 +472,7 @@ namespace SecondScreen
         {
             if (WindowRoot != null && WindowRoot.gameObject.scene.isLoaded) ShopLayout.Capture();
             parked.Clear();
-            if (clearCamera != null) clearCamera.backgroundColor = Color.black;
+            if (clearCamera != null) clearCamera.enabled = false;
             surfaceScene = null;
             if (surface == null)
             {

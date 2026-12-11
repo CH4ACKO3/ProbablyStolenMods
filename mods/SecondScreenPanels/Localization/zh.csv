@@ -3,3 +3,4 @@ display_mode,请将游戏设为主屏原生分辨率的无边框全屏后重试�
 display_activation_failed,检测到副屏，但游戏未能启动副屏显示。请重启游戏后重试。
 options_section,副屏面板
 panel_scale,副屏缩放比例
+display_mapping,游戏窗口与副屏的显示器编号不一致。请在游戏显示设置中选择系统主显示器后重试。

@@ -3,3 +3,4 @@ display_mode,Set the game to borderless fullscreen at the primary monitor’s na
 display_activation_failed,The game detected a second monitor but could not activate it. Try restarting the game.
 options_section,Second Screen Panels
 panel_scale,Second screen scale
+display_mapping,The game window and secondary output do not match the monitor layout. Select the system primary monitor in the game display settings and try again.
