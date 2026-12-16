@@ -27,7 +27,7 @@ namespace SecondScreen
             var owner = node.parent.window;
             if (owner == null || !owner.canMove || (owner.parentItems.Count == 0 && !SecondScreenApi.Registered(owner.rectTransform)) || (TreeNodeRender)Background.GetValue(owner) != node) return;
             var press = Display.RelativeMouseAt(desktopPress);
-            if ((int)press.z != (Desktop.Contains(owner) ? 1 : 0)) return;
+            if ((int)press.z != (Desktop.Contains(owner) ? Desktop.OutputIndex : 0)) return;
             grabPoint = owner.rectTransform.InverseTransformPoint(press.z == 0 ? (Vector3)desktopPress : new Vector3(press.x, press.y));
             window = owner;
             handle = node;
@@ -64,7 +64,7 @@ namespace SecondScreen
                 Finish();
                 if (!Desktop.Active || !Desktop.IsSecondary(__instance.transform)) return;
                 var local = Display.RelativeMouseAt(eventData.pressPosition);
-                if (local.z != 1) return;
+                if (local.z != Desktop.OutputIndex) return;
                 __state = eventData.pressPosition;
                 eventData.pressPosition = local;
             }

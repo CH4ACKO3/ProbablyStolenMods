@@ -102,7 +102,7 @@ namespace SecondScreen
             var preview = drag != null && drag.IsDraggingItem && drag.GetCurrentItem() is GameItemElement item &&
                 !item.IsDestroyed() && item.fakeMiddle != null ? item.fakeMiddle.transform : null;
             // Tool handlers that raycast without an ignore argument must also see through the preview.
-            raycastResults.RemoveAll(hit => blocked || Desktop.PointerDisplay > 1 || hit.displayIndex != Desktop.PointerDisplay ||
+            raycastResults.RemoveAll(hit => blocked || Desktop.PointerDisplay > 1 || Desktop.LogicalDisplay(hit.displayIndex) != Desktop.PointerDisplay ||
                 (preview != null && hit.gameObject.transform.IsChildOf(preview)));
         }
         private static void Finalizer(PointerEventData eventData, State __state)

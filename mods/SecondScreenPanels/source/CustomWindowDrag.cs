@@ -45,7 +45,7 @@ namespace SecondScreen
                     eventData.pointerId >= 0 || eventData.button != PointerEventData.InputButton.Left) return;
                 var press = Display.RelativeMouseAt(eventData.pressPosition);
                 int display = Desktop.IsSecondary(rect) ? 1 : 0;
-                if ((int)press.z != display) return;
+                if (Desktop.LogicalDisplay((int)press.z) != display) return;
                 grabPoint = rect.InverseTransformPoint(display == 1 ? new Vector2(press.x, press.y) : eventData.pressPosition);
                 dragging = rect;
             }

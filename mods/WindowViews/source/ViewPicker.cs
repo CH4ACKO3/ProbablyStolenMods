@@ -511,7 +511,7 @@ namespace WindowViews
             DisplayLink.SamplePointer();
             var original = cards[index].Rect;
             var relative = Display.RelativeMouseAt(press);
-            if (secondary && relative.z == 1) press = relative;
+            if (secondary && (int)relative.z == DisplayLink.SecondaryCanvas?.targetDisplay) press = relative;
             grabOffset = original.InverseTransformPoint(press);
             // Keep the floating copy outside both the card grid and the popup's layout group.
             var layer = Box(popup.Rect, Vector2.zero, Vector2.one, Color.clear);
@@ -612,7 +612,8 @@ namespace WindowViews
         {
             bool dual = DisplayLink.Active || view.panels.Exists(p => p.secondary);
             var main = new Vector2(Screen.width, Screen.height);
-            var secondary = dual && Display.displays.Length > 1 ? new Vector2(Display.displays[1].systemWidth, Display.displays[1].systemHeight) : main;
+            int output = DisplayLink.SecondaryCanvas?.targetDisplay ?? 1;
+            var secondary = dual && Display.displays.Length > output ? new Vector2(Display.displays[output].systemWidth, Display.displays[output].systemHeight) : main;
             float gap = dual ? 4f : 0f;
             float scale = Mathf.Min((CardWidth - 18f - gap) / (main.x + (dual ? secondary.x : 0f)),
                 (CardHeight * .41f) / Mathf.Max(main.y, dual ? secondary.y : 0f));
@@ -635,7 +636,7 @@ namespace WindowViews
                     var rect = window.rectTransform;
                     var origin = new Vector2(p.left + p.width * rect.pivot.x, p.bottom + p.height * rect.pivot.y);
                     var source = rect.GetComponentInParent<Canvas>(true)?.rootCanvas;
-                    var target = source != null && source.targetDisplay == (second ? 1 : 0) ? source :
+                    var target = source != null && source.targetDisplay == (second ? output : 0) ? source :
                         second && DisplayLink.Active ? DisplayLink.SecondaryCanvas :
                         RenderHandler.current.windowUICanvas.rootCanvas;
                     var logical = ((RectTransform)target.transform).rect.size;

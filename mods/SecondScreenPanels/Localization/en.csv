@@ -4,3 +4,11 @@ display_activation_failed,The game detected a second monitor but could not activ
 options_section,Second Screen Panels
 panel_scale,Second screen scale
 display_mapping,The game window and secondary output do not match the monitor layout. Select the system primary monitor in the game display settings and try again.
+panel_display,Secondary display
+display_auto,Automatic
+display_hint,Choose one extended display. If disconnected another available display is used automatically.
+display_left,Left
+display_right,Right
+display_above,Above
+display_below,Below
+display_offline,Selected display offline (automatic)

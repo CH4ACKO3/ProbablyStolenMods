@@ -14,7 +14,7 @@ namespace SecondScreen
         public static int GetDisplay(Transform element)
         {
             var canvas = element != null ? element.GetComponentInParent<Canvas>(true) : null;
-            return canvas != null ? canvas.rootCanvas.targetDisplay : -1;
+            return canvas != null ? Desktop.LogicalDisplay(canvas.rootCanvas.targetDisplay) : -1;
         }
 
         public static bool Register(PixelWindow window, WindowPlacement placement, Transform source = null) =>

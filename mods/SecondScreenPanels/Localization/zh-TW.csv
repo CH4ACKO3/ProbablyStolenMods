@@ -4,3 +4,11 @@ display_activation_failed,偵測到副螢幕，但遊戲未能啟用副螢幕顯
 options_section,副螢幕面板
 panel_scale,副螢幕縮放比例
 display_mapping,遊戲視窗與副螢幕的顯示器編號不一致。請在遊戲顯示設定中選擇系統主顯示器後重試。
+panel_display,副螢幕選擇
+display_auto,自動
+display_hint,選擇一個延伸螢幕。所選螢幕中斷連線時自動使用其他可用副螢幕。
+display_left,左側
+display_right,右側
+display_above,上方
+display_below,下方
+display_offline,所選螢幕離線（自動）

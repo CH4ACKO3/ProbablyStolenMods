@@ -4,3 +4,11 @@ display_activation_failed,检测到副屏，但游戏未能启动副屏显示。
 options_section,副屏面板
 panel_scale,副屏缩放比例
 display_mapping,游戏窗口与副屏的显示器编号不一致。请在游戏显示设置中选择系统主显示器后重试。
+panel_display,副屏显示器
+display_auto,自动
+display_hint,选择一块扩展屏。所选屏幕断开时自动使用其他可用副屏。
+display_left,左侧
+display_right,右侧
+display_above,上方
+display_below,下方
+display_offline,所选屏幕离线（自动）

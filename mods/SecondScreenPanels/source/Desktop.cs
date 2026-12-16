@@ -44,7 +44,12 @@ namespace SecondScreen
         private static readonly Dictionary<PixelWindow, Vector2> parked = new Dictionary<PixelWindow, Vector2>();
         private static GameObject surface;
         private static Camera clearCamera;
-        private static readonly List<DisplayInfo> displayLayout = new List<DisplayInfo>();
+        internal static int OutputIndex { get; private set; } = 1;
+        // Saved layouts and mod services use 0 for main and 1 for the selected screen.
+        internal static int LogicalDisplay(int index) => index == 0 ? 0 : index == OutputIndex ? 1 : 2;
+        private string selectedOutput;
+        private float nextLayoutCheck;
+        private static bool outputChanged;
         private static int? surfaceScene;
         private static Canvas canvas;
         internal static Rect SecondaryPixelRect => canvas.pixelRect;
@@ -64,13 +69,13 @@ namespace SecondScreen
             if (pointerFrame == Time.frameCount) return;
             pointerFrame = Time.frameCount;
             RawPointer = Input.mousePosition;
-            var relative = Active ? Display.RelativeMouseAt(RawPointer) : Vector3.zero;
-            PointerDisplay = (int)relative.z;
-            Pointer = PointerDisplay == 0 ? RawPointer : new Vector3(relative.x, relative.y, 0);
+            var relative = Active && OutputIndex < Display.displays.Length ? Display.RelativeMouseAt(RawPointer) : Vector3.zero;
+            PointerDisplay = LogicalDisplay((int)relative.z);
+            Pointer = PointerDisplay == 1 ? new Vector3(relative.x, relative.y, 0) : RawPointer;
             if (PointerDisplay == 1)
             {
                 // Raw and local coordinates refer to the same pixel, with Y increasing upwards.
-                var display = Display.displays[1];
+                var display = Display.displays[OutputIndex];
                 var bounds = new RectInt(Mathf.RoundToInt(RawPointer.x - Pointer.x),
                     Screen.height - display.systemHeight - Mathf.RoundToInt(RawPointer.y - Pointer.y),
                     display.systemWidth, display.systemHeight);
@@ -82,28 +87,23 @@ namespace SecondScreen
             }
         }
 
-        // Query the shared desktop edges when opening the picker, even before the pointer has visited display 1.
-        internal static bool SecondaryOnLeft()
+        internal static string Side(int index)
         {
-            if (Display.displays.Length < 2) return false;
-            var second = Display.displays[1];
-            if (second.active)
+            for (int y = 0; y < Screen.height; y += Mathf.Max(1, Screen.height / 8))
             {
-                for (int y = 0; y <= Screen.height; y += Mathf.Max(1, second.systemHeight / 2))
-                {
-                    if (Display.RelativeMouseAt(new Vector3(-1, y)).z == 1) return true;
-                    if (Display.RelativeMouseAt(new Vector3(Screen.width + 1, y)).z == 1) return false;
-                }
-                // A staggered or vertically stacked pair may meet along a horizontal edge.
-                for (int x = 0; x <= Screen.width; x += Mathf.Max(1, second.systemWidth / 2))
-                    foreach (int y in new[] { -1, Screen.height + 1 })
-                    {
-                        var local = Display.RelativeMouseAt(new Vector3(x, y));
-                        if (local.z == 1) return x - local.x + second.systemWidth * .5f < Screen.width * .5f;
-                    }
+                if (Display.RelativeMouseAt(new Vector3(-1, y)).z == index) return "display_left";
+                if (Display.RelativeMouseAt(new Vector3(Screen.width + 1, y)).z == index) return "display_right";
             }
-            return secondaryBounds.HasValue && secondaryBounds.Value.center.x < Screen.width * .5f;
+            for (int x = 0; x < Screen.width; x += Mathf.Max(1, Screen.width / 8))
+            {
+                if (Display.RelativeMouseAt(new Vector3(x, -1)).z == index) return "display_below";
+                if (Display.RelativeMouseAt(new Vector3(x, Screen.height + 1)).z == index) return "display_above";
+            }
+            return null;
         }
+
+        internal static bool SecondaryOnLeft() => secondaryBounds.HasValue
+            ? secondaryBounds.Value.center.x < Screen.width * .5f : Side(OutputIndex) == "display_left";
 
         public static Vector3 MousePosition()
         {
@@ -117,7 +117,12 @@ namespace SecondScreen
             bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             if (ctrl && shift && Input.GetKeyDown(KeyCode.F10)) { wanted = false; Close(); return; }
-            if (surface != null && (DisplayIssue() != null || !RenderReady() || WindowRoot == null || !Display.displays[1].active)) Close();
+            if (surface != null && (!RenderReady() || WindowRoot == null)) Close();
+            if (surface != null && !OutputAvailable())
+            {
+                Close();
+                ShopLayout.Loaded();
+            }
             if (surface != null) SyncStoreView();
             bool toggle = ScreenShortcut.Pressed(ctrl, shift);
             bool move = ctrl && !shift && Input.GetKeyDown(KeyCode.F9);
@@ -142,15 +147,14 @@ namespace SecondScreen
             if (!RenderReady() || EmporiumEntry.Instance?.storePhysical == null || PlayerStore.Instance == null) return;
 
             string issue = DisplayIssue();
-            if (issue == null) issue = OutputIssue();
+            if (issue == null) issue = SelectOutput();
             if (issue == null)
             {
-                if (Open())
-                {
-                    lastUnavailable = null;
-                    return;
-                }
-                issue = "display_activation_failed";
+                CreateSurface();
+                AppraisalDisplay.Enable();
+                Debug.Log($"[SecondScreen] Enabled on output {OutputIndex}.");
+                lastUnavailable = null;
+                return;
             }
             if (lastUnavailable != issue || showStatus)
             {
@@ -221,23 +225,44 @@ namespace SecondScreen
             return null;
         }
 
-        // The canvas and all pointer routing use Unity output 1. Only activate it when
-        // Unity's desktop layout agrees with that routing and identifies the game window.
-        private static string OutputIssue()
+        private bool OutputAvailable()
         {
-            Screen.GetDisplayLayout(displayLayout);
-            var main = Screen.mainWindowDisplayInfo;
-            var other = Display.displays[1];
-            if (displayLayout.Count < 2 || !main.Equals(displayLayout[0]) ||
-                main.Equals(displayLayout[1]) || displayLayout[1].width != other.systemWidth ||
-                displayLayout[1].height != other.systemHeight)
-                return "display_mapping";
+            if (DisplayIssue() != null) return false;
+            if (OutputIndex < Display.displays.Length && Display.displays[OutputIndex].active)
+            {
+                if (selectedOutput == ScreenShortcut.Output && Time.unscaledTime < nextLayoutCheck) return true;
+                if (ShopInput.Busy()) return true;
+            }
+            return SelectOutput() == null;
+        }
+
+        private string SelectOutput()
+        {
+            int index = DisplayChoice.Resolve();
+            if (index < 1) return "display_mapping";
+            var display = Display.displays[index];
+            if (!display.active) display.Activate();
+            if (!display.active) return "display_activation_failed";
+            selectedOutput = ScreenShortcut.Output;
+            nextLayoutCheck = Time.unscaledTime + 2f;
+            if (OutputIndex != index)
+            {
+                OutputIndex = index;
+                secondaryBounds = null;
+                pointerFrame = -1;
+                if (surface != null)
+                {
+                    canvas.targetDisplay = index;
+                    clearCamera.targetDisplay = index;
+                    outputChanged = true;
+                }
+            }
             return null;
         }
 
         private static float PanelScale()
         {
-            var secondary = Display.displays[1];
+            var secondary = Display.displays[OutputIndex];
             // Use the same logical UI resolution, while drawing each canvas at its own native resolution.
             float ratio = Mathf.Min((float)secondary.renderingWidth / Screen.width,
                                     (float)secondary.renderingHeight / Screen.height);
@@ -247,7 +272,8 @@ namespace SecondScreen
         private static bool UpdatePanelScale()
         {
             float scale = PanelScale();
-            if (Mathf.Approximately(canvas.scaleFactor, scale)) return false;
+            if (!outputChanged && Mathf.Approximately(canvas.scaleFactor, scale)) return false;
+            outputChanged = false;
             canvas.scaleFactor = scale;
             Canvas.ForceUpdateCanvases();
             var bounds = WindowRoot.rectTransform.rect.size;
@@ -272,16 +298,6 @@ namespace SecondScreen
                 Pointer.x < Screen.width && Pointer.y < Screen.height;
         }
 
-        private static bool Open()
-        {
-            if (!Display.displays[1].active) Display.displays[1].Activate();
-            if (!Display.displays[1].active) return false;
-            CreateSurface();
-            AppraisalDisplay.Enable();
-            Debug.Log("[SecondScreen] Enabled. Drag containers across the desktop seam.");
-            return true;
-        }
-
         private static void CreateSurface()
         {
             windows.Clear();
@@ -290,7 +306,7 @@ namespace SecondScreen
             surfaceScene = surface.scene.handle;
             canvas = surface.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.targetDisplay = 1;
+            canvas.targetDisplay = OutputIndex;
             canvas.sortingOrder = 10;
             canvas.scaleFactor = PanelScale();
             surface.AddComponent<GraphicRaycaster>();
@@ -299,11 +315,11 @@ namespace SecondScreen
                 var cameraObject = new GameObject("Second Screen Clear");
                 Object.DontDestroyOnLoad(cameraObject);
                 clearCamera = cameraObject.AddComponent<Camera>();
-                clearCamera.targetDisplay = 1;
                 clearCamera.cullingMask = 0;
                 clearCamera.clearFlags = CameraClearFlags.SolidColor;
                 clearCamera.depth = -100;
             }
+            clearCamera.targetDisplay = OutputIndex;
             clearCamera.enabled = true;
             clearCamera.backgroundColor = new Color(0.07f, 0.08f, 0.09f);
             AddShutterBackground();

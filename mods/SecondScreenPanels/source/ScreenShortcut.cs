@@ -7,9 +7,10 @@ namespace SecondScreen
     internal static class ScreenShortcut
     {
         private static readonly string[] Chords = { "None", "Ctrl", "Shift", "Ctrl+Shift", "Alt", "Ctrl+Alt", "Shift+Alt", "Ctrl+Shift+Alt" };
-        private static ConfigEntry<string> mainKey, modifiers;
+        private static ConfigEntry<string> mainKey, modifiers, output;
+        internal static string Output => output.Value;
         private static ConfigEntry<int> scalePercent;
-        private const int MinScalePercent = 25, MaxScalePercent = 200;
+        private const int MinScalePercent = 25, MaxScalePercent = 400;
         private static KeyCode key;
         private static int mask;
 
@@ -20,6 +21,8 @@ namespace SecondScreen
             var config = ModConfig.For(ContentScreen.ModId);
             mainKey = config.Define("toggle_key", "F9", "Controls", () => "副屏开关主键");
             modifiers = config.Define("toggle_modifiers", "Ctrl+Shift", "Controls", () => "副屏开关组合键", choices: Chords);
+            output = config.Define("panel_display", "Auto", "Display",
+                () => ModHelper.GetLocalized(ContentScreen.ModId, "panel_display"));
             scalePercent = config.Define("panel_scale_percent", 100, "Display",
                 () => ModHelper.GetLocalized(ContentScreen.ModId, "panel_scale"),
                 min: MinScalePercent, max: MaxScalePercent);
@@ -41,6 +44,9 @@ namespace SecondScreen
             GameSettings.Key(ContentScreen.ModId, mainKey);
             ModHelper.AddGameOptionDropdown(ContentScreen.ModId, "controls", modifiers.Key, modifiers.Label,
                 () => Chords, () => Math.Max(0, mask), i => modifiers.Set(Chords[i]));
+            ModHelper.AddGameOptionDropdown(ContentScreen.ModId, "controls", output.Key, output.Label,
+                DisplayChoice.Labels, DisplayChoice.Selected, i => output.Set(DisplayChoice.Key(i)),
+                () => ModHelper.GetLocalized(ContentScreen.ModId, "display_hint"));
             ModHelper.AddGameOptionSlider(ContentScreen.ModId, "controls", scalePercent.Key, scalePercent.Label,
                 () => scalePercent.Value, value => scalePercent.Set(Mathf.RoundToInt(value)),
                 MinScalePercent, MaxScalePercent, wholeNumbers: true, valueText: value => $"{value:0}%");
