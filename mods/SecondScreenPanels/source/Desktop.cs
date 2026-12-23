@@ -405,8 +405,7 @@ namespace SecondScreen
                 {
                     saved = ModHelper.Lookup<System.Func<GameItem, int?>>(ViewDisplayServices.ViewsId, "preferred-display")?.Invoke(item) ?? ContentScreen.Read(item);
                 }
-                bool followSource = saved < 0 || item != DraggedContainerWindows.Reopening;
-                SetNativeDisplay(window, saved == 1 || (followSource && IsSecondary(source.handler.transform)));
+                SetNativeDisplay(window, saved < 0 ? IsSecondary(source.handler.transform) : saved == 1);
             }
             LocalizePointer(window.rectTransform, ref mousePosition);
         }
